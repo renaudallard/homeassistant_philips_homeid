@@ -849,6 +849,17 @@
         "double_cup": "Podwójna filiżanka",
         "extra_shot": "Dodatkowa porcja"
       }
+    },
+    "weekday": {
+      "options": {
+        "mon": "Poniedziałek",
+        "tue": "Wtorek",
+        "wed": "Środa",
+        "thu": "Czwartek",
+        "fri": "Piątek",
+        "sat": "Sobota",
+        "sun": "Niedziela"
+      }
     }
   },
   "services": {
@@ -895,6 +906,68 @@
         "profile": {
           "name": "Slot profilu",
           "description": "Slot profilu (0–7), zgodnie z którym ma odbywać się parzenie. Domyślnie jest to profil wybrany z listy rozwijanej Profil parzenia."
+        }
+      }
+    },
+    "add_feeder_meal": {
+      "name": "Dodaj posiłek karmnika",
+      "description": "Planuje cotygodniowy posiłek w karmniku PAW5320, tak jak aplikacja HomeID.",
+      "fields": {
+        "device": {
+          "name": "Karmnik",
+          "description": "Karmnik, w którym planowany jest posiłek."
+        },
+        "name": {
+          "name": "Nazwa",
+          "description": "Nazwa posiłku, do 80 znaków."
+        },
+        "time": {
+          "name": "Godzina",
+          "description": "Kiedy posiłek jest wydawany, w strefie czasowej domu HomeID karmnika."
+        },
+        "portions": {
+          "name": "Porcje",
+          "description": "Porcje do wydania, od 1 do 20."
+        },
+        "days": {
+          "name": "Dni",
+          "description": "Dni tygodnia, w które posiłek się powtarza."
+        }
+      }
+    },
+    "edit_feeder_meal": {
+      "name": "Edytuj posiłek karmnika",
+      "description": "Zmienia zaplanowany posiłek. Pominięte pola zachowują bieżącą wartość.",
+      "fields": {
+        "meal": {
+          "name": "Posiłek",
+          "description": "Przełącznik posiłku do zmiany."
+        },
+        "name": {
+          "name": "Nazwa",
+          "description": "Nazwa posiłku, do 80 znaków."
+        },
+        "time": {
+          "name": "Godzina",
+          "description": "Kiedy posiłek jest wydawany, w strefie czasowej domu HomeID karmnika."
+        },
+        "portions": {
+          "name": "Porcje",
+          "description": "Porcje do wydania, od 1 do 20."
+        },
+        "days": {
+          "name": "Dni",
+          "description": "Dni tygodnia, w które posiłek się powtarza."
+        }
+      }
+    },
+    "delete_feeder_meal": {
+      "name": "Usuń posiłek karmnika",
+      "description": "Usuwa zaplanowany posiłek z harmonogramu karmnika.",
+      "fields": {
+        "meal": {
+          "name": "Posiłek",
+          "description": "Przełącznik posiłku do usunięcia."
         }
       }
     }

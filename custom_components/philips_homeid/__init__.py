@@ -61,6 +61,7 @@ from .const import (
     OAUTH_CLIENT_HOMEID,
 )
 from .coordinator import PhilipsHomeIDCoordinator
+from .feeder_schedule import async_setup_schedule_services
 from .local_api import LocalDeviceInfo, PhilipsLocalAPI
 from .mqtt_api import FusionDeviceInfo, MqttCredentialsRejected, PhilipsMQTTClient
 from .sensor_descriptions import get_device_type
@@ -83,8 +84,9 @@ PLATFORMS: list[Platform] = [
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Set up the integration's actions, once, independent of any entry."""
+    """Register the integration's actions once, whatever entries load."""
     async_setup_services(hass)
+    async_setup_schedule_services(hass)
     return True
 
 

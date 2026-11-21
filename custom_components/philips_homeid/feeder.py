@@ -171,8 +171,8 @@ class FeederCoordinator(DataUpdateCoordinator[FeederData]):
         self._read_back: dict[str, Any] = {}
         # Held by each change from its write to its read back.
         self.changes = asyncio.Lock()
-        # Counts the data points stored by settings_written.
-        self._dp_writes = 0
+        # Settings Tuya confirmed while the running poll reads, by field.
+        self._dp_changes: dict[str, Any] = {}
 
     @property
     def has_settings(self) -> bool:
@@ -213,7 +213,7 @@ class FeederCoordinator(DataUpdateCoordinator[FeederData]):
         self._logged.pop("registry", None)
         now = dt_util.utcnow()
         self._read_back = {}
-        writes = self._dp_writes
+        self._dp_changes = {}
         meals = await self._optional("schedule", manager.list_meals)
         history = await self._optional(
             "history", lambda: manager.history(now - LOOKBACK, now)
@@ -228,9 +228,10 @@ class FeederCoordinator(DataUpdateCoordinator[FeederData]):
         settings: DpSettings | None = None
         if self.has_settings:
             settings = await self._optional("settings", self._read_settings)
-        if writes != self._dp_writes and self.data is not None:
-            # A setting changed while this poll ran is newer than its read.
-            settings = self.data.settings
+        if self._dp_changes and settings is not None:
+            # A setting changed while this poll ran is newer than its read;
+            # the others are as read.
+            settings = replace(settings, **self._dp_changes)
         data = FeederData(
             meals=meals or [],
             meals_ok=meals is not None,
@@ -271,7 +272,7 @@ class FeederCoordinator(DataUpdateCoordinator[FeederData]):
         data = self.data
         if data is None or data.settings is None or not self.last_update_success:
             return
-        self._dp_writes += 1
+        self._dp_changes.update(changes)
         self.async_set_updated_data(
             replace(data, settings=replace(data.settings, **changes))
         )

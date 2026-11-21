@@ -590,9 +590,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Forget what is kept in memory for a removed entry's cloud login."""
+    """Forget what is kept in memory for a removed entry."""
     async_forget_entry(hass, entry.entry_id)
     if entry.data.get(CONF_IS_FEEDER):
         from .feeder_api import FeederTokenOwner
+        from .feeder_feed import FeederFeed
 
         FeederTokenOwner.discard(hass, entry.entry_id)
+        FeederFeed.discard(hass, entry.entry_id)

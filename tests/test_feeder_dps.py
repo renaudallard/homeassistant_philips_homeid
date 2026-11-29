@@ -783,6 +783,28 @@ async def test_a_camera_setting_waits_for_a_poll_holding_the_tuya_lock():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("stalled", ["meal_manager", "camera"])
+async def test_a_stalled_camera_read_gives_up_and_frees_the_tuya_lock(stalled):
+    coord = entity_coordinator(ON)
+
+    async def hang(*args):
+        await asyncio.Event().wait()
+
+    mock = coord.meal_manager if stalled == "meal_manager" else coord.camera.camera
+    mock.side_effect = hang
+    with (
+        patch.object(feeder_settings, "_CAMERA_TIMEOUT", 0.01),
+        pytest.raises(HomeAssistantError, match="cloud unavailable") as err,
+    ):
+        await FeederMotionSelect(coord).async_select_option("low")
+    assert type(err.value) is HomeAssistantError
+    # Nothing of the cancelled request is kept on the error.
+    assert err.value.__context__ is None and err.value.__cause__ is None
+    assert coord.sent == [] and not coord.tuya.locked()
+    coord.settings_written.assert_not_called()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("error", "message"),
     [

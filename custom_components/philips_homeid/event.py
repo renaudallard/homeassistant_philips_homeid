@@ -175,10 +175,10 @@ class FeederEvent(FeederEntity, EventEntity):
         self._seen = {report.id: report.time for report in reports}
         if seen is None:
             return
-        self._queue += sorted(
-            (report for report in reports if report.id not in seen),
-            key=lambda report: (report.time, report.id),
-        )
+        # A late report can be older than one still waiting to fire, so the
+        # whole queue is sorted again.
+        self._queue += (report for report in reports if report.id not in seen)
+        self._queue.sort(key=lambda report: (report.time, report.id))
         # An event older than the window is never read again.
         oldest = dt_util.utcnow() - LOOKBACK
         for key, when in seen.items():

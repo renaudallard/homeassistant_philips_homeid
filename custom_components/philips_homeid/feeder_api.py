@@ -265,16 +265,26 @@ async def discover_feeder(
     return await find_feeder(get, vendor_id)
 
 
+def _number(value: object) -> float | None:
+    """A JSON number as a finite float, or None.
+
+    An int too large for a float raises OverflowError in float() and in
+    math.isfinite() alike.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        number = float(value)
+    except OverflowError:
+        return None
+    return number if math.isfinite(number) else None
+
+
 def _lifetime(tokens: dict[str, Any]) -> float:
-    value = tokens.get("expires_in")
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, (int, float))
-        or not math.isfinite(value)
-        or value <= 0
-    ):
+    value = _number(tokens.get("expires_in"))
+    if value is None or value <= 0:
         return _DEFAULT_LIFETIME
-    return min(float(value), _MAX_LIFETIME)
+    return min(value, _MAX_LIFETIME)
 
 
 @dataclass(frozen=True)
@@ -292,16 +302,13 @@ def _id_lifetime(id_token: str) -> float:
         claims = json.loads(
             base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
         )
-        exp = claims["exp"]
-    except (IndexError, KeyError, TypeError, ValueError):
+        exp = _number(claims["exp"])
+    # Deep nesting raises RecursionError, not ValueError.
+    except (IndexError, KeyError, TypeError, ValueError, RecursionError):
         return 0.0
-    if (
-        isinstance(exp, bool)
-        or not isinstance(exp, (int, float))
-        or not math.isfinite(exp)
-    ):
+    if exp is None:
         return 0.0
-    return min(float(exp) - time.time(), _MAX_LIFETIME)
+    return min(exp - time.time(), _MAX_LIFETIME)
 
 
 class FeederTokenOwner:

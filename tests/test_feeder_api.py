@@ -471,6 +471,23 @@ async def test_rotation_is_persisted_and_cached_until_expiry():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "expires_in",
+    [pytest.param(10**400, id="huge"), float("inf"), "3600", True, -5],
+)
+async def test_an_unreadable_lifetime_takes_the_default(expires_in):
+    hass, entry = fake_hass()
+    cloud = cloud_returning(tokens("access-1", "refresh-2", expires_in))
+    owner = FeederTokenOwner.for_entry(hass, "entry")
+    with patch(CLOUD, return_value=cloud):
+        before = time.monotonic()
+        assert await owner.access_token() == "access-1"
+    assert entry.data[CONF_CLOUD_REFRESH_TOKEN] == "refresh-2"
+    lifetime = feeder_api._DEFAULT_LIFETIME - feeder_api._ACCESS_MARGIN
+    assert before + lifetime <= owner._expires <= time.monotonic() + lifetime
+
+
+@pytest.mark.asyncio
 async def test_owner_survives_new_coordinators_and_is_discarded_on_removal():
     hass, _ = fake_hass()
     first = FeederTokenOwner.for_entry(hass, "entry")
@@ -715,6 +732,11 @@ def jwt(exp):
     return f"{part({'alg': 'none'})}.{part({'exp': exp})}.sig"
 
 
+def deep_jwt():
+    raw = ("[" * 100000 + "]" * 100000).encode()
+    return f"a.{base64.urlsafe_b64encode(raw).rstrip(b'=').decode()}.sig"
+
+
 def with_id(access, refresh, id_token):
     return {**tokens(access, refresh), "id_token": id_token}
 
@@ -762,7 +784,17 @@ async def test_refresh_without_id_token_is_not_success_for_tuya():
     cloud.refresh_tokens.assert_awaited_once()
 
 
-@pytest.mark.parametrize("bad", ["opaque", "a.!!!.c", jwt("soon"), jwt(True)])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "opaque",
+        "a.!!!.c",
+        jwt("soon"),
+        jwt(True),
+        pytest.param(jwt(10**400), id="huge-exp"),
+        pytest.param(deep_jwt(), id="deep"),
+    ],
+)
 @pytest.mark.asyncio
 async def test_unreadable_id_token_is_handed_out_once_not_cached(bad):
     hass, _ = fake_hass()

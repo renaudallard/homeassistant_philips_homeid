@@ -396,14 +396,23 @@ class FeederTokenOwner:
 
     async def access_token(self) -> str:
         """Return a cached access token, or refresh once for every caller."""
-        return (await self._issue(False)).access_token
+        return (await self._issued(False)).access_token
 
     async def id_token(self) -> str:
         """Return a cached id token, or refresh once for every caller."""
-        token = (await self._issue(True)).id_token
+        token = (await self._issued(True)).id_token
         if not token:
             raise CloudConnectionError("HomeID returned no id token")
         return token
+
+    async def _issued(self, want_id: bool) -> _Issued:
+        # A failure is raised afresh: the first error's traceback keeps the
+        # frames of _issue and _refresh, which hold the refresh token.
+        try:
+            return await self._issue(want_id)
+        except CloudAuthError as err:
+            failure = type(err)(*err.args)
+        raise failure
 
     async def _issue(self, want_id: bool) -> _Issued:
         async with self._lock:

@@ -760,6 +760,33 @@ async def test_refresh_errors_do_not_chain_server_details(failure):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("want_id", [False, True])
+@pytest.mark.parametrize(
+    ("reply", "error", "rounds"),
+    [
+        # The refresh, then the back-off or the rejection it left.
+        (CloudConnectionError("down"), CloudConnectionError, 2),
+        (CloudAuthError("invalid_grant"), CloudAuthError, 2),
+        # Rotated, then refused for the reply it came in.
+        ({"access_token": "", "refresh_token": "refresh-2"}, CloudConnectionError, 1),
+    ],
+)
+async def test_a_failed_refresh_keeps_no_frame_holding_the_refresh_token(
+    want_id, reply, error, rounds
+):
+    hass, _ = fake_hass()
+    owner = FeederTokenOwner.for_entry(hass, "entry")
+    issue = owner.id_token if want_id else owner.access_token
+    with patch(CLOUD, return_value=cloud_returning(reply)):
+        for _ in range(rounds):
+            with pytest.raises(CloudAuthError) as err:
+                await issue()
+            assert type(err.value) is error
+            assert held(err.value, "refresh-1") == []
+            assert held(err.value, "refresh-2") == []
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("method", ["POST", "PATCH", "PUT", "DELETE"])
 async def test_refused_write_never_spends_the_refresh_token(method):
     hass, entry = fake_hass()

@@ -379,6 +379,32 @@ async def test_events_of_a_later_read_wait_for_those_still_to_fire(later):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("fails", [False, True])
+async def test_a_late_event_fires_before_newer_ones_still_to_fire(later, fails):
+    old = feeding("a", NOW - timedelta(hours=2))
+    data = FeederData(history=[old], history_ok=True)
+    coord, entity, fired = await added("feeder_feeding", data)
+    first = feeding("1", NOW - timedelta(minutes=4))
+    third = feeding("3", NOW - timedelta(minutes=2))
+    update(coord, entity, replace(data, history=[old, first, third]))
+    if fails:
+        coord.last_update_success = False
+        update(coord, entity, coord.data)
+        drain(later)
+        coord.last_update_success = True
+    late = feeding("2", NOW - timedelta(minutes=3))
+    update(
+        coord,
+        entity,
+        replace(data, history=[old, first, late, third, feeding("4", NOW)]),
+    )
+    drain(later)
+    assert [attrs["time"] for attrs in fired.events()] == [
+        (NOW - timedelta(minutes=m)).isoformat() for m in (4, 3, 2, 0)
+    ]
+
+
+@pytest.mark.asyncio
 async def test_first_successful_read_after_setup_only_primes():
     coord, entity, fired = await added("feeder_feeding", FeederData())
     data = FeederData(history=[feeding("a", NOW)], history_ok=True)

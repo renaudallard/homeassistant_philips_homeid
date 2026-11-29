@@ -33,6 +33,7 @@ shown as sent until the next poll, as the app does.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from homeassistant.components.button import ButtonEntity
@@ -42,7 +43,7 @@ from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
@@ -63,6 +64,10 @@ from .feeder_feed import (
     volume_dp,
 )
 from .feeder_meals import today_in
+
+# Seconds a camera setting waits for HomeID's camera read, the timeout of one
+# pet request.
+_CAMERA_TIMEOUT = 20.0
 
 
 class FeederCameraSwitch(FeederEntity, SwitchEntity):
@@ -173,9 +178,22 @@ class FeederSettingEntity(FeederEntity):
 
     async def _camera_on(self) -> None:
         # The camera may have been turned off since the last poll, so it is
-        # read again, as HomeID holds it now.
-        manager = await pet_call(self.coordinator.meal_manager())
-        if await pet_call(manager.camera()) is not True:
+        # read again, as HomeID holds it now. A feed now press waits for the
+        # Tuya lock this runs under, so the whole read, token refresh and
+        # retry included, gets only as long as one pet request may take.
+        on: bool | None = None
+        timed_out = False
+        try:
+            async with asyncio.timeout(_CAMERA_TIMEOUT):
+                manager = await pet_call(self.coordinator.meal_manager())
+                on = await pet_call(manager.camera())
+        except TimeoutError:
+            # Raised below: __context__ would keep the cancelled request's
+            # frames, the access token among their locals.
+            timed_out = True
+        if timed_out:
+            raise HomeAssistantError("HomeID cloud unavailable")
+        if on is not True:
             raise ServiceValidationError("Turn the feeder's camera on first")
 
 

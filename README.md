@@ -550,7 +550,8 @@ What you get:
   sensitivity and high contrast mode can only be changed while the camera
   is on, so they are unavailable while it is off; a change reads the camera
   again just before it is sent and is refused if it was turned off since the
-  last poll.
+  last poll, or if that read takes more than 20 seconds, so that a feed now
+  press waits for it at most that long.
   Sound is the app's 1 to 10 scale.
 - **Feed now** and **Feed portions**: pressing the button dispenses the set
   number of portions (1 to 20, as in the app; default 1, kept across

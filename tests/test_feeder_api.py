@@ -645,6 +645,71 @@ async def test_second_read_401_is_reported_not_looped():
     cloud.refresh_tokens.assert_awaited_once()
 
 
+def held(error, secret):
+    """Integration frames, reachable from ``error`` and its chain, with
+    ``secret`` in a text local. The test's own frame is not counted."""
+    found, todo, seen = [], [error], set()
+    while todo:
+        err = todo.pop()
+        if err is None or id(err) in seen:
+            continue
+        seen.add(id(err))
+        tb = err.__traceback__
+        while tb is not None:
+            frame, tb = tb.tb_frame, tb.tb_next
+            if frame.f_code.co_filename == __file__:
+                continue
+            found += [
+                f"{frame.f_code.co_name}.{name}"
+                for name, value in frame.f_locals.items()
+                if isinstance(value, str) and secret in value
+            ]
+        todo += [err.__cause__, err.__context__]
+    return found
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("age", "statuses", "error", "status"),
+    [
+        (1000, (500,), FeederHTTPError, 500),
+        (5, (401,), FeederAuthRejected, 401),
+        (1000, (401, 503), FeederHTTPError, 503),
+        (1000, (401, 403), FeederAuthRejected, 403),
+    ],
+)
+async def test_a_failed_read_keeps_no_frame_holding_the_access_token(
+    age, statuses, error, status
+):
+    owner, _ = primed_owner(age)
+    session = fake_session(*statuses)
+    with (
+        patch(CLOUD, return_value=cloud_returning(tokens("new-access", "refresh-2"))),
+        pytest.raises(FeederError) as err,
+    ):
+        await FeederClient(session, owner).get("/api/homes")
+    # The same failure as before, raised afresh.
+    assert type(err.value) is error and err.value.status == status
+    assert held(err.value, "old-access") == [] and held(err.value, "new-access") == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "failure",
+    [aiohttp.ClientConnectionError("down"), TimeoutError()],
+)
+async def test_a_lost_write_keeps_no_frame_holding_the_access_token(failure):
+    owner, _ = primed_owner(age=1000)
+    session = MagicMock()
+    session.request.side_effect = failure
+    with pytest.raises(FeederError, match="not confirmed") as err:
+        await FeederClient(session, owner).write("POST", "/api/homes/h/meals", {})
+    assert type(err.value) is FeederError
+    assert held(err.value, "old-access") == []
+    # Never sent again after a failure other than a refused token.
+    assert session.request.call_count == 1
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("method", ["POST", "PATCH", "PUT", "DELETE"])
 async def test_client_refuses_every_write_before_sending(method):

@@ -501,6 +501,13 @@ class FeederTokenOwner:
         return True
 
 
+def _afresh(err: FeederError) -> FeederError:
+    """The same failure as a new error, without the frames ``err`` keeps."""
+    if isinstance(err, FeederHTTPError):
+        return type(err)(err.status)
+    return type(err)(*err.args)
+
+
 def _consume_exception(task: asyncio.Task[_Issued]) -> None:
     if not task.cancelled():
         task.exception()
@@ -518,14 +525,26 @@ class FeederClient:
 
         A refused token means the request was not acted on, so a write is
         sent again only then, never after a timeout or any other failure.
+        A failure is raised afresh once the token is dropped: the first
+        error's traceback keeps the frames that hold it.
         """
         token = await self._owner.access_token()
         try:
             return await send(token)
-        except FeederAuthRejected:
-            if not self._owner.invalidate(token):
-                raise
-        return await send(await self._owner.access_token())
+        except FeederError as err:
+            failure = _afresh(err)
+            retry = isinstance(err, FeederAuthRejected) and self._owner.invalidate(
+                token
+            )
+        del token
+        if retry:
+            token = await self._owner.access_token()
+            try:
+                return await send(token)
+            except FeederError as err:
+                failure = _afresh(err)
+            del token
+        raise failure
 
     async def request(
         self,

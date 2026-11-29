@@ -92,6 +92,24 @@ _OAUTH_CLIENTS: dict[str, _OAuthClient] = {
 }
 
 
+async def _reply_object(resp: aiohttp.ClientResponse, what: str) -> dict[str, Any]:
+    """A reply's JSON object; anything else is a transient failure.
+
+    aiohttp reads an empty body as None, and deep nesting raises
+    RecursionError, not ValueError. The error is raised without the parse
+    error, which holds the body.
+    """
+    try:
+        data = await resp.json(content_type=None)
+    except (ValueError, RecursionError):
+        data = None
+    if not isinstance(data, dict):
+        raise CloudConnectionError(
+            f"{what} returned no JSON object (HTTP {resp.status})"
+        )
+    return data
+
+
 def _oauth_client(client: str) -> _OAuthClient:
     """Return the OAuth parameters for a client id, defaulting to HomeID."""
     return _OAUTH_CLIENTS.get(client, _OAUTH_CLIENTS[OAUTH_CLIENT_HOMEID])
@@ -188,12 +206,7 @@ class PhilipsCloudAuth:
         try:
             async with session.post(url, data=params) as resp:
                 status = resp.status
-                try:
-                    data = await resp.json(content_type=None)
-                except (json.JSONDecodeError, ValueError) as err:
-                    raise CloudConnectionError(
-                        f"OTP send endpoint returned non-JSON (HTTP {status})"
-                    ) from err
+                data = await _reply_object(resp, "OTP send endpoint")
         except (aiohttp.ClientError, TimeoutError) as err:
             raise CloudConnectionError(f"OTP send endpoint unreachable: {err}") from err
 
@@ -231,12 +244,7 @@ class PhilipsCloudAuth:
         try:
             async with session.post(url, data=params) as resp:
                 status = resp.status
-                try:
-                    data = await resp.json(content_type=None)
-                except (json.JSONDecodeError, ValueError) as err:
-                    raise CloudConnectionError(
-                        f"OTP verify endpoint returned non-JSON (HTTP {status})"
-                    ) from err
+                data = await _reply_object(resp, "OTP verify endpoint")
         except (aiohttp.ClientError, TimeoutError) as err:
             raise CloudConnectionError(
                 f"OTP verify endpoint unreachable: {err}"
@@ -350,12 +358,7 @@ class PhilipsCloudAuth:
                 "format": "json",
             },
         ) as resp:
-            try:
-                ids_data = await resp.json(content_type=None)
-            except (json.JSONDecodeError, ValueError) as json_err:
-                raise CloudConnectionError(
-                    f"socialize.getIDs returned non-JSON (HTTP {resp.status})"
-                ) from json_err
+            ids_data = await _reply_object(resp, "socialize.getIDs")
         gmid_ticket = ids_data.get("gmidTicket")
         if not gmid_ticket:
             err = ids_data.get("errorMessage") or ids_data.get("errorCode")
@@ -425,11 +428,13 @@ class PhilipsCloudAuth:
                 _LOGGER.debug("Token exchange response: HTTP %s", status)
                 try:
                     result = json.loads(text)
-                except json.JSONDecodeError as err:
+                except (ValueError, RecursionError):
+                    result = None
+                if not isinstance(result, dict):
                     raise CloudConnectionError(
-                        f"Token exchange returned non-JSON (HTTP {status}): "
+                        f"Token exchange returned no JSON object (HTTP {status}): "
                         f"{text[:200]}"
-                    ) from err
+                    )
         except (aiohttp.ClientError, TimeoutError) as err:
             raise CloudConnectionError(f"Token endpoint unreachable: {err}") from err
 
@@ -475,12 +480,7 @@ class PhilipsCloudAuth:
         try:
             async with session.post(OIDC_TOKEN_ENDPOINT, data=data) as resp:
                 status = resp.status
-                try:
-                    result = await resp.json(content_type=None)
-                except (json.JSONDecodeError, ValueError) as err:
-                    raise CloudConnectionError(
-                        f"Token endpoint returned non-JSON (HTTP {status})"
-                    ) from err
+                result = await _reply_object(resp, "Token endpoint")
         except (aiohttp.ClientError, TimeoutError) as err:
             raise CloudConnectionError(f"Token endpoint unreachable: {err}") from err
 

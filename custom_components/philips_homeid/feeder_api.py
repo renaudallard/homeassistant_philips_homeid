@@ -196,9 +196,10 @@ async def pet_request(
         # None, and HA's loader refuses NaN, Infinity and deep nesting.
         body = body.strip()
         return json_loads(body.decode(charset)) if body else None
-    except (aiohttp.ClientError, TimeoutError, ValueError, LookupError):
-        # LookupError is a codec that is not a text encoding. Raised below,
-        # not here with ``from None``, which would still keep the original on
+    except (aiohttp.ClientError, TimeoutError, RuntimeError, ValueError, LookupError):
+        # RuntimeError is a session closed as HA stops, LookupError a codec
+        # that is not a text encoding. Raised below, not here with
+        # ``from None``, which would still keep the original on
         # ``__context__``: aiohttp errors carry the request URL, with home
         # IDs, and a JSON error the whole reply.
         pass
@@ -226,8 +227,9 @@ async def pet_write(
             allow_redirects=False,
         ) as response:
             status = response.status
-    except (aiohttp.ClientError, TimeoutError):
-        # Raised below for the same reason as in pet_request.
+    except (aiohttp.ClientError, TimeoutError, RuntimeError):
+        # Raised below for the same reason as in pet_request; RuntimeError
+        # is a session closed as HA stops, before anything was sent.
         pass
     else:
         if status in (401, 403):

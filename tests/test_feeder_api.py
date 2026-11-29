@@ -711,6 +711,24 @@ async def test_a_lost_write_keeps_no_frame_holding_the_access_token(failure):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("write", [False, True])
+async def test_a_closed_session_is_an_unconfirmed_request(write):
+    # HA closes its shared session as it stops; aiohttp then raises
+    # RuntimeError before sending anything.
+    owner, _ = primed_owner(age=1000)
+    session = aiohttp.ClientSession()
+    await session.close()
+    client = FeederClient(session, owner)
+    with pytest.raises(FeederError, match="not confirmed") as err:
+        if write:
+            await client.write("POST", "/api/homes/h/meals", {})
+        else:
+            await client.get("/api/homes")
+    assert type(err.value) is FeederError
+    assert held(err.value, "old-access") == []
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("method", ["POST", "PATCH", "PUT", "DELETE"])
 async def test_client_refuses_every_write_before_sending(method):
     owner, _ = primed_owner(age=1000)

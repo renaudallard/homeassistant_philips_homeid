@@ -636,15 +636,19 @@ class PhilipsCloudAPI(PhilipsCloudAuth):
     def _raise_for_homeid(status: int, what: str) -> None:
         """Raise the right error for a failed HomeID backend request.
 
-        A 401 or 403 means the token was refused, so the caller has to
-        reauthenticate. A 5xx or a 429 is the backend failing to build the
-        response for the account, reported as CloudBackendError so the config
-        flow can point the user at the official app. Any other non-200 is left
-        for the caller to fall back to the IoT device list, matching the old
-        behaviour where the HomeID path returned empty on such responses.
+        A 401 or 403 from the HomeID profile endpoint is normal for
+        accounts that only have devices in the Air+ app -- the OIDC
+        token carries the HomeID audience, which the Air+ backend does
+        not accept.  Treat it as a backend error so the config flow
+        falls through to the IoT and Air+ device lookups instead of
+        aborting the whole flow.
+
+        A 5xx or 429 is the backend failing to build the response,
+        reported the same way.  Any other non-200 is left for the
+        caller to return an empty list, matching the old behaviour.
         """
         if status in (401, 403):
-            raise CloudAuthError(f"{what}: HTTP {status}")
+            raise CloudBackendError(f"{what}: HTTP {status}")
         if status >= 500 or status == 429:
             raise CloudBackendError(f"{what}: HTTP {status}")
 

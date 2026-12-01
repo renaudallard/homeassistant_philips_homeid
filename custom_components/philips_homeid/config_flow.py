@@ -603,7 +603,7 @@ class PhilipsHomeIDConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
                         # Try Home ID HAL API first (the app's primary backend)
                         _LOGGER.debug("Trying Home ID API for appliances")
-                        homeid_error: str | None = None
+                        registry_error: str | None = None
                         try:
                             appliances = (
                                 await self._cloud_api.get_appliances_via_homeid(tokens)
@@ -619,7 +619,7 @@ class PhilipsHomeIDConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                                 "falling back to the IoT device registry",
                                 err,
                             )
-                            homeid_error = "cloud_profile_error"
+                            registry_error = "cloud_profile_error"
                             appliances = []
                         except CloudConnectionError:
                             raise
@@ -632,7 +632,7 @@ class PhilipsHomeIDConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                                 "trying the other device registries",
                                 err,
                             )
-                            homeid_error = "cloud_oauth_failed"
+                            registry_error = "cloud_oauth_failed"
                             appliances = []
 
                         if appliances:
@@ -664,12 +664,23 @@ class PhilipsHomeIDConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                                         exc_info=True,
                                     )
                         else:
-                            found = [
-                                ("iot", d)
-                                for d in await self._discover_iot_devices(
-                                    tokens, homeid_error is not None
+                            try:
+                                iot = await self._discover_iot_devices(
+                                    tokens, registry_error is not None
                                 )
-                            ]
+                            except CloudConnectionError:
+                                raise
+                            except CloudAuthError as err:
+                                # The Air+ lookup mints its own token, so a
+                                # refusal of the HomeID one must not skip it.
+                                _LOGGER.warning(
+                                    "Cloud OAuth: IoT registry refused the token "
+                                    "(%s), trying the Air+ registry",
+                                    err,
+                                )
+                                registry_error = "cloud_oauth_failed"
+                                iot = []
+                            found = [("iot", d) for d in iot]
 
                         # Air+ app pairing: a purifier paired in the standalone
                         # Philips Air+ app is registered against the Air+ OAuth
@@ -688,7 +699,7 @@ class PhilipsHomeIDConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             self._cloud_devices = found
                             return await self.async_step_cloud_devices()
 
-                        errors["base"] = homeid_error or "no_cloud_devices"
+                        errors["base"] = registry_error or "no_cloud_devices"
 
                     # The cloud API stays open here too: closing it stranded
                     # the step, because the next submission found no API and

@@ -152,6 +152,48 @@ async def test_homeid_refusal_with_nothing_found_is_an_auth_error():
 
 
 @pytest.mark.asyncio
+async def test_iot_refusal_still_lists_air_plus():
+    flow, api = _flow([PURIFIER])
+    api.get_appliances_via_homeid = AsyncMock(return_value=[])
+    api.get_user_profile = AsyncMock(return_value={"id": "user"})
+    api.get_homes = AsyncMock(return_value=[])
+    # HomeID lists nothing, the IoT registry refuses the HomeID token and
+    # Air+ finds the purifier.
+    api.get_devices = AsyncMock(side_effect=[CloudAuthError("HTTP 403"), [PURIFIER]])
+
+    result = await flow.async_step_cloud_otp({"code": "123456"})
+
+    assert result["step_id"] == "cloud_devices"
+    assert flow._cloud_devices == [(OAUTH_CLIENT_AIRPLUS, PURIFIER)]
+
+
+@pytest.mark.asyncio
+async def test_iot_refusal_with_nothing_found_is_an_auth_error():
+    flow, api = _flow([])
+    api.get_appliances_via_homeid = AsyncMock(return_value=[])
+    api.get_user_profile = AsyncMock(return_value={"id": "user"})
+    api.get_homes = AsyncMock(return_value=[])
+    api.get_devices = AsyncMock(side_effect=[CloudAuthError("HTTP 403"), []])
+
+    result = await flow.async_step_cloud_otp({"code": "123456"})
+
+    assert result["errors"] == {"base": "cloud_oauth_failed"}
+
+
+@pytest.mark.asyncio
+async def test_iot_unreachable_is_not_read_as_a_refusal():
+    flow, api = _flow([PURIFIER])
+    api.get_appliances_via_homeid = AsyncMock(return_value=[])
+    api.get_user_profile = AsyncMock(return_value={"id": "user"})
+    api.get_devices = AsyncMock(side_effect=CloudConnectionError("HTTP 502"))
+
+    result = await flow.async_step_cloud_otp({"code": "123456"})
+
+    assert result["errors"] == {"base": "cloud_unreachable"}
+    assert api.get_devices.call_count == 1
+
+
+@pytest.mark.asyncio
 async def test_homeid_unreachable_is_not_read_as_a_refusal():
     flow, api = _flow([PURIFIER])
     api.get_appliances_via_homeid = AsyncMock(

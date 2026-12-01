@@ -13,7 +13,7 @@
       "st": "urn:philips-com:device:DiProduct:1"
     }
   ],
-  "version": "2026.11.3",
+  "version": "2026.12.0",
   "zeroconf": [
     {
       "type": "_philipscondor._tcp.local."

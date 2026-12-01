@@ -11,6 +11,11 @@ from unittest.mock import AsyncMock, MagicMock
 import aiohttp
 import pytest
 
+from custom_components.philips_homeid.cloud_api import PhilipsCloudAPI
+from custom_components.philips_homeid.cloud_auth import (
+    CloudAuthError,
+    CloudConnectionError,
+)
 from custom_components.philips_homeid.config_flow import PhilipsHomeIDConfigFlow
 from custom_components.philips_homeid.const import (
     CONF_CLOUD_REFRESH_TOKEN,
@@ -105,6 +110,58 @@ async def test_air_plus_only_account_still_works():
 
     assert result["step_id"] == "cloud_devices"
     assert flow._cloud_devices == [(OAUTH_CLIENT_AIRPLUS, PURIFIER)]
+
+
+def _homeid_refused(*_args, **_kwargs):
+    PhilipsCloudAPI._raise_for_homeid(401, "HomeID profile")
+    return []
+
+
+def test_homeid_refusal_is_not_retryable():
+    with pytest.raises(CloudAuthError) as info:
+        PhilipsCloudAPI._raise_for_homeid(401, "HomeID profile")
+    assert not isinstance(info.value, CloudConnectionError)
+
+
+@pytest.mark.asyncio
+async def test_homeid_refusal_still_lists_air_plus():
+    flow, api = _flow([PURIFIER])
+    api.get_appliances_via_homeid = AsyncMock(side_effect=_homeid_refused)
+    api.get_user_profile = AsyncMock(side_effect=CloudAuthError("HTTP 401"))
+    api.get_homes = AsyncMock(return_value=[])
+    # The IoT registry refuses the HomeID token too, Air+ finds the purifier.
+    api.get_devices = AsyncMock(side_effect=[CloudAuthError("HTTP 401"), [PURIFIER]])
+
+    result = await flow.async_step_cloud_otp({"code": "123456"})
+
+    assert result["step_id"] == "cloud_devices"
+    assert flow._cloud_devices == [(OAUTH_CLIENT_AIRPLUS, PURIFIER)]
+
+
+@pytest.mark.asyncio
+async def test_homeid_refusal_with_nothing_found_is_an_auth_error():
+    flow, api = _flow([])
+    api.get_appliances_via_homeid = AsyncMock(side_effect=_homeid_refused)
+    api.get_user_profile = AsyncMock(side_effect=CloudAuthError("HTTP 401"))
+    api.get_homes = AsyncMock(return_value=[])
+    api.get_devices = AsyncMock(side_effect=[CloudAuthError("HTTP 401"), []])
+
+    result = await flow.async_step_cloud_otp({"code": "123456"})
+
+    assert result["errors"] == {"base": "cloud_oauth_failed"}
+
+
+@pytest.mark.asyncio
+async def test_homeid_unreachable_is_not_read_as_a_refusal():
+    flow, api = _flow([PURIFIER])
+    api.get_appliances_via_homeid = AsyncMock(
+        side_effect=CloudConnectionError("timeout")
+    )
+
+    result = await flow.async_step_cloud_otp({"code": "123456"})
+
+    assert result["errors"] == {"base": "cloud_unreachable"}
+    api.get_devices.assert_not_called()
 
 
 @pytest.mark.asyncio

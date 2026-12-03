@@ -242,3 +242,29 @@ def test_from_catalog_rejects_items_without_id_or_name():
     assert RitaDrinkSpec.from_catalog({"drinkName": "No id"}) is None
     assert RitaDrinkSpec.from_catalog({"drinkID": True, "drinkName": "X"}) is None
     assert RitaDrinkSpec.from_catalog({"drinkID": 3, "drinkName": " "}) is None
+
+
+@pytest.mark.parametrize(
+    ("default", "levels", "expected"),
+    [
+        (None, ["LOW", "HIGH"], 0),
+        ("MEDIUM", ["HIGH"], 2),
+        ("NONSENSE", ["LOW", "MEDIUM"], 1),
+        ("high", ["LOW", "HIGH"], 2),
+    ],
+)
+def test_temperature_default_never_refuses_an_unset_temperature(
+    default, levels, expected
+):
+    spec = RitaDrinkSpec.from_catalog(
+        _drink(
+            2,
+            "Espresso",
+            "RCPU_RECIPE_COFFEE",
+            coffeeVolumeValuesMl=[40],
+            temperatureDefault=default,
+            temperatureValues=levels,
+        )
+    )
+    assert spec is not None
+    assert _fields(build_custom_brew(spec)).get(6, 0) == expected

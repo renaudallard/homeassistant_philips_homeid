@@ -323,7 +323,16 @@ def build_custom_brew(
             )
         temperature_value = RECIPE_NOT_APPLICABLE
     else:
-        wanted = (temperature or spec.temperature_default or "MEDIUM").upper()
+        if temperature is not None:
+            wanted = temperature.upper()
+        else:
+            # A default the list lacks falls back as the volumes do, so a
+            # call that sets no temperature is never refused.
+            candidates = ((spec.temperature_default or "").upper(), "MEDIUM")
+            wanted = next(
+                (t for t in candidates if t in spec.temperatures),
+                spec.temperatures[0],
+            )
         if wanted not in spec.temperatures:
             raise RitaCustomBrewError(
                 "rita_invalid_value",

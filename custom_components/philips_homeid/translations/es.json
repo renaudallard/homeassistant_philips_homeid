@@ -834,5 +834,101 @@
         "name": "Historial de comidas"
       }
     }
+  },
+  "selector": {
+    "rita_temperature": {
+      "options": {
+        "low": "Bajo",
+        "medium": "Medio",
+        "high": "Alto"
+      }
+    },
+    "rita_shot": {
+      "options": {
+        "normal": "Normal",
+        "double_cup": "Taza doble",
+        "extra_shot": "Dosis extra"
+      }
+    }
+  },
+  "services": {
+    "brew_custom": {
+      "name": "Preparar una bebida personalizada",
+      "description": "Prepara una bebida en una cafetera espresso Rita con tus propios ajustes, sin necesidad de guardar una receta. Si no se especifican los ajustes, se utilizan los valores predeterminados de la bebida del catálogo de bebidas de la máquina.",
+      "fields": {
+        "device_id": {
+          "name": "Cafetera espresso",
+          "description": "La cafetera espresso Rita en la que se prepara la bebida."
+        },
+        "drink": {
+          "name": "Bebida",
+          "description": "Nombre de la bebida tal y como aparece en el menú desplegable Bebida predefinida (por ejemplo, «Cappuccino»), o su identificador de bebida."
+        },
+        "coffee_ml": {
+          "name": "Volumen de café",
+          "description": "Volumen de café en ml. Debe ser uno de los valores que ofrece la máquina para esta bebida."
+        },
+        "milk_ml": {
+          "name": "Volumen de leche",
+          "description": "Volumen de leche en ml, para bebidas con leche."
+        },
+        "water_ml": {
+          "name": "Volumen de agua",
+          "description": "Volumen de agua caliente en ml, para bebidas con agua (por ejemplo, americano o agua caliente)."
+        },
+        "strength": {
+          "name": "Intensidad",
+          "description": "Intensidad del café del 1 al 7."
+        },
+        "temperature": {
+          "name": "Temperatura",
+          "description": "Temperatura de preparación."
+        },
+        "shot": {
+          "name": "Dosis",
+          "description": "Normal, taza doble o shot extra (el shot extra se prepara con una intensidad de 7, tal y como se indica en la aplicación)."
+        },
+        "pre_ground": {
+          "name": "Café molido",
+          "description": "Utiliza café molido en lugar de granos. No se puede combinar con la intensidad ni con la opción de «shot»."
+        },
+        "profile": {
+          "name": "Ranura de perfil",
+          "description": "Ranura de perfil (0-7) con la que se va a preparar. Por defecto, se utiliza el perfil seleccionado en el menú desplegable Perfil de preparación."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "device_not_found": {
+      "message": "No se ha encontrado el dispositivo {device_id}."
+    },
+    "not_rita_machine": {
+      "message": "{device} no es una cafetera espresso Philips HomeID Rita conectada a través de la nube."
+    },
+    "rita_catalog_not_loaded": {
+      "message": "El catálogo de bebidas de la máquina aún no se ha cargado desde la nube de Philips. Inténtalo de nuevo dentro de un momento."
+    },
+    "rita_catalog_empty": {
+      "message": "La nube de Philips no incluye ninguna bebida para esta máquina, por lo que no se pueden preparar bebidas personalizadas. Recarga la integración para volver a intentarlo."
+    },
+    "rita_unknown_drink": {
+      "message": "Esta máquina no dispone de ninguna bebida llamada {drink}."
+    },
+    "rita_setting_not_available": {
+      "message": "{drink} no tiene ningún parámetro {setting}."
+    },
+    "rita_invalid_value": {
+      "message": "{value} no es un {setting} válido para {drink}. Válidos: {allowed}."
+    },
+    "rita_conflicting_settings": {
+      "message": "{setting} no se puede combinar con los demás ajustes indicados para {drink}."
+    },
+    "rita_brew_failed": {
+      "message": "No se ha podido enviar el comando de preparación para {drink}. Comprueba que la máquina esté conectada y que el perfil exista."
+    },
+    "rita_brew_refused": {
+      "message": "La máquina se ha negado a preparar {drink}: {reason}."
+    }
   }
 }

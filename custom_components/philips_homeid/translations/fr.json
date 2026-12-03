@@ -834,5 +834,101 @@
         "name": "Historique des repas"
       }
     }
+  },
+  "selector": {
+    "rita_temperature": {
+      "options": {
+        "low": "Faible",
+        "medium": "Moyen",
+        "high": "Élevé"
+      }
+    },
+    "rita_shot": {
+      "options": {
+        "normal": "Normal",
+        "double_cup": "Double tasse",
+        "extra_shot": "Shot supplémentaire"
+      }
+    }
+  },
+  "services": {
+    "brew_custom": {
+      "name": "Préparer une boisson personnalisée",
+      "description": "Prépare une boisson sur une machine à expresso Rita selon vos propres réglages, sans enregistrer de recette. Les réglages non indiqués prennent les valeurs par défaut de la boisson issues du catalogue de la machine.",
+      "fields": {
+        "device_id": {
+          "name": "Machine à expresso",
+          "description": "La machine à expresso Rita sur laquelle effectuer la préparation."
+        },
+        "drink": {
+          "name": "Boisson",
+          "description": "Nom de la boisson tel qu'il apparaît dans la liste déroulante Boisson prédéfinie (par exemple «Cappuccino»), ou son identifiant."
+        },
+        "coffee_ml": {
+          "name": "Volume de café",
+          "description": "Volume de café en ml. Doit correspondre à l’une des valeurs proposées par la machine pour cette boisson."
+        },
+        "milk_ml": {
+          "name": "Volume de lait",
+          "description": "Volume de lait en ml, pour les boissons à base de lait."
+        },
+        "water_ml": {
+          "name": "Volume d’eau",
+          "description": "Volume d’eau chaude en ml, pour les boissons à base d’eau (par exemple, un americano ou de l’eau chaude)."
+        },
+        "strength": {
+          "name": "Intensité",
+          "description": "Intensité du café de 1 à 7."
+        },
+        "temperature": {
+          "name": "Température",
+          "description": "Température de préparation."
+        },
+        "shot": {
+          "name": "Shot",
+          "description": "Normal, double tasse ou « extra shot » (l’« extra shot » est préparé à l’intensité 7, comme dans l’application)."
+        },
+        "pre_ground": {
+          "name": "Café moulu",
+          "description": "Utiliser du café moulu à la place des grains. Ne peut pas être combiné avec l’option d’intensité ou de « shot »."
+        },
+        "profile": {
+          "name": "Emplacement de profil",
+          "description": "Emplacement de profil (0-7) à utiliser pour la préparation. Le profil sélectionné par défaut est celui choisi dans le menu déroulant Profil de préparation."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "device_not_found": {
+      "message": "L'appareil {device_id} n'a pas été trouvé."
+    },
+    "not_rita_machine": {
+      "message": "{device} n’est pas une machine à expresso Philips HomeID Rita connectée via le cloud."
+    },
+    "rita_catalog_not_loaded": {
+      "message": "Le catalogue de boissons de la machine n’a pas encore été chargé depuis le cloud Philips. Veuillez réessayer dans quelques instants."
+    },
+    "rita_catalog_empty": {
+      "message": "Le cloud Philips ne répertorie aucune boisson pour cette machine ; il n’est donc pas possible de préparer des boissons personnalisées. Rechargez l’intégration pour réessayer."
+    },
+    "rita_unknown_drink": {
+      "message": "Cette machine ne propose aucune boisson appelée {drink}."
+    },
+    "rita_setting_not_available": {
+      "message": "{drink} ne dispose d’aucun paramètre {setting}."
+    },
+    "rita_invalid_value": {
+      "message": "{value} n'est pas un {setting} valide pour {drink}. Autorisé : {allowed}."
+    },
+    "rita_conflicting_settings": {
+      "message": "{setting} ne peut pas être combiné avec les autres paramètres indiqués pour {drink}."
+    },
+    "rita_brew_failed": {
+      "message": "La commande de préparation pour {drink} n'a pas pu être envoyée. Vérifiez que la machine est connectée et que le profil existe."
+    },
+    "rita_brew_refused": {
+      "message": "La machine a refusé de préparer {drink} : {reason}."
+    }
   }
 }

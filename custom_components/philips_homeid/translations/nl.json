@@ -834,5 +834,101 @@
         "name": "Voergeschiedenis"
       }
     }
+  },
+  "selector": {
+    "rita_temperature": {
+      "options": {
+        "low": "Laag",
+        "medium": "Medium",
+        "high": "Hoog"
+      }
+    },
+    "rita_shot": {
+      "options": {
+        "normal": "Normaal",
+        "double_cup": "Dubbele kop",
+        "extra_shot": "Extra shot"
+      }
+    }
+  },
+  "services": {
+    "brew_custom": {
+      "name": "Aangepast drankje zetten",
+      "description": "Zet een drankje op een Rita-espressomachine met je eigen instellingen, zonder een recept op te slaan. Instellingen die je niet opgeeft, krijgen de standaardwaarden van het drankje uit de drankencatalogus van de machine.",
+      "fields": {
+        "device_id": {
+          "name": "Espressomachine",
+          "description": "De Rita-espressomachine waarop gezet wordt."
+        },
+        "drink": {
+          "name": "Drankje",
+          "description": "De naam van de drank zoals in de keuzelijst Ingebouwde drank (bijvoorbeeld Cappuccino), of de drank-ID."
+        },
+        "coffee_ml": {
+          "name": "Koffievolume",
+          "description": "Koffievolume in ml. Moet een van de waarden zijn die de machine voor dit drankje aanbiedt."
+        },
+        "milk_ml": {
+          "name": "Melkvolume",
+          "description": "Melkvolume in ml, voor dranken met melk."
+        },
+        "water_ml": {
+          "name": "Watervolume",
+          "description": "Heetwatervolume in ml, voor dranken met water (bijvoorbeeld Americano of heet water)."
+        },
+        "strength": {
+          "name": "Sterkte",
+          "description": "Koffiesterkte van 1 tot 7."
+        },
+        "temperature": {
+          "name": "Temperatuur",
+          "description": "Zettemperatuur."
+        },
+        "shot": {
+          "name": "Shot",
+          "description": "Normaal, dubbele kop of extra shot (een extra shot wordt gezet op sterkte 7, zoals in de app)."
+        },
+        "pre_ground": {
+          "name": "Voorgemalen koffie",
+          "description": "Gebruik voorgemalen koffie in plaats van bonen. Kan niet worden gecombineerd met de sterkte-instelling of een shot-optie."
+        },
+        "profile": {
+          "name": "Profielplaats",
+          "description": "Profielplaats (0-7) waarmee wordt gezet. Standaard is dit het profiel dat is gekozen in de vervolgkeuzelijst Zetprofiel."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "device_not_found": {
+      "message": "Apparaat {device_id} is niet gevonden."
+    },
+    "not_rita_machine": {
+      "message": "{device} is geen Philips HomeID Rita-espressomachine die via de cloud is verbonden."
+    },
+    "rita_catalog_not_loaded": {
+      "message": "De drankencatalogus van het apparaat is nog niet geladen vanuit de Philips-cloud. Probeer het straks nog eens."
+    },
+    "rita_catalog_empty": {
+      "message": "De Philips-cloud bevat geen dranken voor dit apparaat, dus er kunnen geen aangepaste dranken worden gezet. Laad de integratie opnieuw om het opnieuw te vragen."
+    },
+    "rita_unknown_drink": {
+      "message": "Deze machine kent geen drankje met de naam {drink}."
+    },
+    "rita_setting_not_available": {
+      "message": "{drink} heeft geen {setting}-instelling."
+    },
+    "rita_invalid_value": {
+      "message": "{value} is geen geldige {setting} voor {drink}. Toegestaan: {allowed}."
+    },
+    "rita_conflicting_settings": {
+      "message": "{setting} kan niet worden gecombineerd met de andere instellingen die voor {drink} zijn opgegeven."
+    },
+    "rita_brew_failed": {
+      "message": "Het zetcommando voor {drink} kon niet worden verzonden. Controleer of de machine is aangesloten en of het profiel bestaat."
+    },
+    "rita_brew_refused": {
+      "message": "Het apparaat weigerde {drink} te zetten: {reason}."
+    }
   }
 }

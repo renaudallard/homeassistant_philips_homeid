@@ -834,5 +834,101 @@
         "name": "Cronologia dei pasti"
       }
     }
+  },
+  "selector": {
+    "rita_temperature": {
+      "options": {
+        "low": "Basso",
+        "medium": "Medio",
+        "high": "Alto"
+      }
+    },
+    "rita_shot": {
+      "options": {
+        "normal": "Normale",
+        "double_cup": "Tazza doppia",
+        "extra_shot": "Dose extra"
+      }
+    }
+  },
+  "services": {
+    "brew_custom": {
+      "name": "Prepara bevanda personalizzata",
+      "description": "Prepara una bevanda su una macchina per caffè espresso Rita con le tue impostazioni, senza salvare una ricetta. Se le impostazioni non sono specificate, vengono utilizzate quelle predefinite della bevanda presenti nel catalogo delle bevande della macchina.",
+      "fields": {
+        "device_id": {
+          "name": "Macchina per caffè espresso",
+          "description": "La macchina per caffè espresso Rita su cui preparare la bevanda."
+        },
+        "drink": {
+          "name": "Bevanda",
+          "description": "Nome della bevanda come riportato nel menu a tendina Bevanda predefinita (ad esempio Cappuccino) o il relativo ID della bevanda."
+        },
+        "coffee_ml": {
+          "name": "Volume del caffè",
+          "description": "Volume del caffè in mL. Deve essere uno dei valori offerti dalla macchina per questa bevanda."
+        },
+        "milk_ml": {
+          "name": "Volume del latte",
+          "description": "Volume del latte in mL, per le bevande con latte."
+        },
+        "water_ml": {
+          "name": "Volume d’acqua",
+          "description": "Volume di acqua calda in mL, per bevande a base di acqua (ad esempio Americano o Acqua calda)."
+        },
+        "strength": {
+          "name": "Intensità",
+          "description": "Intensità del caffè da 1 a 7."
+        },
+        "temperature": {
+          "name": "Temperatura",
+          "description": "Temperatura di erogazione."
+        },
+        "shot": {
+          "name": "Shot",
+          "description": "Normale, doppia tazza o dose extra (la dose extra viene preparata con intensità 7, come nell’app)."
+        },
+        "pre_ground": {
+          "name": "Caffè già macinato",
+          "description": "Utilizzare caffè già macinato al posto dei chicchi. Non combinabile con l’opzione di intensità o con l’opzione “shot”."
+        },
+        "profile": {
+          "name": "Slot profilo",
+          "description": "Slot profilo (0-7) da utilizzare per la preparazione. Il valore predefinito è il profilo selezionato nel menu a tendina Profilo di preparazione."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "device_not_found": {
+      "message": "Il dispositivo {device_id} non è stato trovato."
+    },
+    "not_rita_machine": {
+      "message": "{device} non è una macchina per caffè espresso Philips HomeID Rita collegata tramite cloud."
+    },
+    "rita_catalog_not_loaded": {
+      "message": "Il catalogo delle bevande della macchina non è stato ancora caricato dal cloud Philips. Riprova tra un attimo."
+    },
+    "rita_catalog_empty": {
+      "message": "Il cloud Philips non elenca alcuna bevanda per questa macchina, pertanto non è possibile preparare bevande personalizzate. Ricarica l’integrazione per riprovare."
+    },
+    "rita_unknown_drink": {
+      "message": "Questa macchina non dispone di una bevanda denominata {drink}."
+    },
+    "rita_setting_not_available": {
+      "message": "{drink} non ha alcuna impostazione {setting}."
+    },
+    "rita_invalid_value": {
+      "message": "{value} non è un’{setting} valida per {drink}. Consentito: {allowed}."
+    },
+    "rita_conflicting_settings": {
+      "message": "{setting} non può essere combinato con le altre impostazioni specificate per {drink}."
+    },
+    "rita_brew_failed": {
+      "message": "Impossibile inviare il comando di preparazione per {drink}. Verificare che la macchina sia connessa e che il profilo esista."
+    },
+    "rita_brew_refused": {
+      "message": "La macchina si è rifiutata di preparare {drink}: {reason}."
+    }
   }
 }

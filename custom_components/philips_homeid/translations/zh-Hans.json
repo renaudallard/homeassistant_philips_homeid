@@ -834,5 +834,101 @@
         "name": "喂食记录"
       }
     }
+  },
+  "selector": {
+    "rita_temperature": {
+      "options": {
+        "low": "低",
+        "medium": "中",
+        "high": "高"
+      }
+    },
+    "rita_shot": {
+      "options": {
+        "normal": "标准",
+        "double_cup": "双杯",
+        "extra_shot": "额外份量"
+      }
+    }
+  },
+  "services": {
+    "brew_custom": {
+      "name": "冲泡自选饮品",
+      "description": "可在Rita意式浓缩咖啡机上根据您的自定义设置冲泡饮品，无需保存配方。未设置的参数将采用机器饮品目录中该饮品的默认值。",
+      "fields": {
+        "device_id": {
+          "name": "意式浓缩咖啡机",
+          "description": "用于冲泡的Rita意式浓缩咖啡机。"
+        },
+        "drink": {
+          "name": "饮品",
+          "description": "饮品名称可采用“内置饮品”下拉菜单中的名称（例如Cappuccino），或其饮品ID。"
+        },
+        "coffee_ml": {
+          "name": "咖啡容量",
+          "description": "咖啡容量（单位：毫升）。必须是机器为该饮品提供的数值之一。"
+        },
+        "milk_ml": {
+          "name": "牛奶容量",
+          "description": "含奶饮品的牛奶容量（单位：毫升）。"
+        },
+        "water_ml": {
+          "name": "水量",
+          "description": "含水的饮品（例如美式咖啡或热水）所需热水量（单位：毫升）。"
+        },
+        "strength": {
+          "name": "浓度",
+          "description": "咖啡浓度范围为1至7。"
+        },
+        "temperature": {
+          "name": "温度",
+          "description": "冲泡温度。"
+        },
+        "shot": {
+          "name": "份量",
+          "description": "普通、双杯或额外份量（额外份量以强度7冲泡，与应用程序中设置一致）。"
+        },
+        "pre_ground": {
+          "name": "预磨咖啡",
+          "description": "使用预磨咖啡粉代替咖啡豆。此选项不能与浓度或份量选项同时使用。"
+        },
+        "profile": {
+          "name": "配置文件槽",
+          "description": "用于冲泡的配置文件槽（0-7）。默认使用“冲煮配置文件”下拉菜单中选定的配置文件。"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "device_not_found": {
+      "message": "未找到设备 {device_id}。"
+    },
+    "not_rita_machine": {
+      "message": "{device}并非通过云端连接的飞利浦 HomeID Rita 意式浓缩咖啡机。"
+    },
+    "rita_catalog_not_loaded": {
+      "message": "该机器的饮品目录尚未从飞利浦云端加载。请稍后再试。"
+    },
+    "rita_catalog_empty": {
+      "message": "飞利浦云端未列出该咖啡机的饮品选项，因此无法冲泡自定义饮品。请重新加载集成功能以再次尝试。"
+    },
+    "rita_unknown_drink": {
+      "message": "该机器中没有名为{drink}的饮品。"
+    },
+    "rita_setting_not_available": {
+      "message": "{drink}没有{setting}设置。"
+    },
+    "rita_invalid_value": {
+      "message": "{value} 不是 {drink} 的有效 {setting}。允许值：{allowed}。"
+    },
+    "rita_conflicting_settings": {
+      "message": "{setting} 不能与 {drink} 的其他设置组合使用。"
+    },
+    "rita_brew_failed": {
+      "message": "无法发送针对{drink}的冲泡指令。请检查机器是否已连接，并确认该配置文件是否存在。"
+    },
+    "rita_brew_refused": {
+      "message": "机器拒绝冲泡{drink}：{reason}。"
+    }
   }
 }

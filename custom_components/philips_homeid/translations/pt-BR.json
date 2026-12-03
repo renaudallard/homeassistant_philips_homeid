@@ -834,5 +834,101 @@
         "name": "Histórico de refeições"
       }
     }
+  },
+  "selector": {
+    "rita_temperature": {
+      "options": {
+        "low": "Baixa",
+        "medium": "Média",
+        "high": "Alta"
+      }
+    },
+    "rita_shot": {
+      "options": {
+        "normal": "Normal",
+        "double_cup": "Duas xícaras",
+        "extra_shot": "Dose extra"
+      }
+    }
+  },
+  "services": {
+    "brew_custom": {
+      "name": "Preparar bebida personalizada",
+      "description": "Prepara uma bebida em uma máquina de café expresso Rita com suas próprias configurações, sem salvar uma receita. As configurações não definidas utilizam os padrões da bebida do catálogo de bebidas da máquina.",
+      "fields": {
+        "device_id": {
+          "name": "Máquina de café expresso",
+          "description": "A máquina de café expresso Rita para preparar a bebida."
+        },
+        "drink": {
+          "name": "Bebida",
+          "description": "Nome da bebida conforme consta no menu suspenso Bebida predefinida (por exemplo, Cappuccino) ou seu ID de bebida."
+        },
+        "coffee_ml": {
+          "name": "Volume de café",
+          "description": "Volume de café em mL. Deve ser um dos valores que a máquina oferece para essa bebida."
+        },
+        "milk_ml": {
+          "name": "Volume de leite",
+          "description": "Volume de leite em mL, para bebidas com leite."
+        },
+        "water_ml": {
+          "name": "Volume de água",
+          "description": "Volume de água quente em mL, para bebidas com água (por exemplo, Americano ou Água Quente)."
+        },
+        "strength": {
+          "name": "Intensidade",
+          "description": "Intensidade do café de 1 a 7."
+        },
+        "temperature": {
+          "name": "Temperatura",
+          "description": "Temperatura de preparo."
+        },
+        "shot": {
+          "name": "Dose",
+          "description": "Normal, xícara dupla ou dose extra (a dose extra é preparada na intensidade 7, conforme no aplicativo)."
+        },
+        "pre_ground": {
+          "name": "Café pré-moído",
+          "description": "Use café moído em vez de grãos. Não pode ser combinado com a intensidade ou com a opção de dose."
+        },
+        "profile": {
+          "name": "Slot de perfil",
+          "description": "Slot de perfil (0-7) a ser usado na preparação. O padrão é o perfil escolhido no menu suspenso Perfil de preparação."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "device_not_found": {
+      "message": "O dispositivo {device_id} não foi encontrado."
+    },
+    "not_rita_machine": {
+      "message": "{device} não é uma máquina de café expresso Philips HomeID Rita conectada via nuvem."
+    },
+    "rita_catalog_not_loaded": {
+      "message": "O catálogo de bebidas da máquina ainda não foi carregado da nuvem da Philips. Tente novamente em alguns instantes."
+    },
+    "rita_catalog_empty": {
+      "message": "A nuvem da Philips não lista nenhuma bebida para esta máquina, portanto, bebidas personalizadas não podem ser preparadas. Recarregue a integração para tentar novamente."
+    },
+    "rita_unknown_drink": {
+      "message": "Esta máquina não possui nenhuma bebida chamada {drink}."
+    },
+    "rita_setting_not_available": {
+      "message": "{drink} não possui a configuração {setting}."
+    },
+    "rita_invalid_value": {
+      "message": "{value} não é uma {setting} válida para {drink}. Permitido: {allowed}."
+    },
+    "rita_conflicting_settings": {
+      "message": "{setting} não pode ser combinada com as outras configurações definidas para {drink}."
+    },
+    "rita_brew_failed": {
+      "message": "O comando de preparo para {drink} não pôde ser enviado. Verifique se a máquina está conectada e se o perfil existe."
+    },
+    "rita_brew_refused": {
+      "message": "A máquina se recusou a preparar {drink}: {reason}."
+    }
   }
 }

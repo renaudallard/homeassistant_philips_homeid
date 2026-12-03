@@ -834,5 +834,101 @@
         "name": "Historia karmienia"
       }
     }
+  },
+  "selector": {
+    "rita_temperature": {
+      "options": {
+        "low": "Niski",
+        "medium": "Średni",
+        "high": "Wysoki"
+      }
+    },
+    "rita_shot": {
+      "options": {
+        "normal": "Normalny",
+        "double_cup": "Podwójna filiżanka",
+        "extra_shot": "Dodatkowa porcja"
+      }
+    }
+  },
+  "services": {
+    "brew_custom": {
+      "name": "Zaparz napój niestandardowy",
+      "description": "Zaparza napój w ekspresie do kawy Rita zgodnie z własnymi ustawieniami, bez zapisywania przepisu. W przypadku braku ustawień stosowane są domyślne wartości napoju z katalogu napojów urządzenia.",
+      "fields": {
+        "device_id": {
+          "name": "Ekspres do kawy",
+          "description": "Ekspres do kawy Rita, na którym ma odbywać się parzenie."
+        },
+        "drink": {
+          "name": "Napój",
+          "description": "Nazwa napoju zgodna z listą rozwijaną Napój wbudowany (na przykład Cappuccino) lub jego identyfikator."
+        },
+        "coffee_ml": {
+          "name": "Objętość kawy",
+          "description": "Objętość kawy w ml. Musi to być jedna z wartości oferowanych przez ekspres dla tego napoju."
+        },
+        "milk_ml": {
+          "name": "Objętość mleka",
+          "description": "Objętość mleka w ml, w przypadku napojów z mlekiem."
+        },
+        "water_ml": {
+          "name": "Objętość wody",
+          "description": "Objętość gorącej wody w ml, dla napojów z wodą (na przykład Americano lub Gorąca woda)."
+        },
+        "strength": {
+          "name": "Moc",
+          "description": "Moc kawy od 1 do 7."
+        },
+        "temperature": {
+          "name": "Temperatura",
+          "description": "Temperatura parzenia."
+        },
+        "shot": {
+          "name": "Shot",
+          "description": "Normalna, podwójna porcja lub dodatkowa porcja (dodatkowa porcja jest parzona z intensywnością 7, tak jak w aplikacji)."
+        },
+        "pre_ground": {
+          "name": "Kawa mielona",
+          "description": "Użyj kawy mielonej zamiast ziaren. Nie można łączyć z opcją mocy ani opcją porcji."
+        },
+        "profile": {
+          "name": "Slot profilu",
+          "description": "Slot profilu (0–7), zgodnie z którym ma odbywać się parzenie. Domyślnie jest to profil wybrany z listy rozwijanej Profil parzenia."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "device_not_found": {
+      "message": "Nie znaleziono urządzenia {device_id}."
+    },
+    "not_rita_machine": {
+      "message": "{device} nie jest ekspresem do kawy Philips HomeID Rita podłączonym za pośrednictwem chmury."
+    },
+    "rita_catalog_not_loaded": {
+      "message": "Katalog napojów ekspresu nie został jeszcze załadowany z chmury Philips. Spróbuj ponownie za chwilę."
+    },
+    "rita_catalog_empty": {
+      "message": "W chmurze Philips nie ma żadnych napojów dla tego ekspresu, więc nie można zaparzyć napojów niestandardowych. Wczytaj ponownie integrację, aby spróbować jeszcze raz."
+    },
+    "rita_unknown_drink": {
+      "message": "W tym ekspresie nie ma napoju o nazwie {drink}."
+    },
+    "rita_setting_not_available": {
+      "message": "{drink} nie posiada ustawienia {setting}."
+    },
+    "rita_invalid_value": {
+      "message": "{value} nie jest prawidłowym {setting} dla {drink}. Dozwolone: {allowed}."
+    },
+    "rita_conflicting_settings": {
+      "message": "{setting} nie może być łączone z innymi ustawieniami podanymi dla {drink}."
+    },
+    "rita_brew_failed": {
+      "message": "Nie udało się wysłać polecenia zaparzenia dla {drink}. Sprawdź, czy ekspres jest podłączony i czy profil istnieje."
+    },
+    "rita_brew_refused": {
+      "message": "Ekspres odmówił zaparzenia {drink}: {reason}."
+    }
   }
 }

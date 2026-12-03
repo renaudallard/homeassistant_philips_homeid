@@ -834,5 +834,101 @@
         "name": "Utfodringshistorik"
       }
     }
+  },
+  "selector": {
+    "rita_temperature": {
+      "options": {
+        "low": "Låg",
+        "medium": "Medium",
+        "high": "Hög"
+      }
+    },
+    "rita_shot": {
+      "options": {
+        "normal": "Normal",
+        "double_cup": "Dubbel kopp",
+        "extra_shot": "Extra shot"
+      }
+    }
+  },
+  "services": {
+    "brew_custom": {
+      "name": "Brygg anpassad dryck",
+      "description": "Brygger en dryck på en Rita-espressomaskin med dina egna inställningar, utan att spara ett recept. Om inga inställningar anges används dryckens standardvärden från maskinens dryckeskatalog.",
+      "fields": {
+        "device_id": {
+          "name": "Espressomaskin",
+          "description": "Espressomaskinen Rita som ska användas för bryggningen."
+        },
+        "drink": {
+          "name": "Dryck",
+          "description": "Dryckens namn enligt rullgardinsmenyn ”Inbyggd dryck” (till exempel Cappuccino) eller dess dryck-ID."
+        },
+        "coffee_ml": {
+          "name": "Kaffevolym",
+          "description": "Kaffevolym i ml. Måste vara ett av de värden som maskinen erbjuder för denna dryck."
+        },
+        "milk_ml": {
+          "name": "Mjölkvolym",
+          "description": "Mjölkvolym i ml, för drycker med mjölk."
+        },
+        "water_ml": {
+          "name": "Vattenvolym",
+          "description": "Varmvattenvolym i ml, för drycker med vatten (till exempel Americano eller varmt vatten)."
+        },
+        "strength": {
+          "name": "Styrka",
+          "description": "Kaffestyrka från 1 till 7."
+        },
+        "temperature": {
+          "name": "Temperatur",
+          "description": "Bryggtemperatur."
+        },
+        "shot": {
+          "name": "Shot",
+          "description": "Normal, dubbel kopp eller extra shot (extra shot bryggs med styrka 7, precis som i appen)."
+        },
+        "pre_ground": {
+          "name": "Färdigmalet kaffe",
+          "description": "Använd förmalet kaffe istället för bönor. Kan inte kombineras med styrka eller ett shot-alternativ."
+        },
+        "profile": {
+          "name": "Profilplats",
+          "description": "Profilplats (0–7) att brygga enligt. Standardinställningen är den profil som valts i rullgardinsmenyn ”Bryggprofil”."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "device_not_found": {
+      "message": "Enheten {device_id} hittades inte."
+    },
+    "not_rita_machine": {
+      "message": "{device} är inte en Philips HomeID Rita-espressomaskin ansluten via molnet."
+    },
+    "rita_catalog_not_loaded": {
+      "message": "Maskinens dryckeskatalog har ännu inte laddats ned från Philips molntjänst. Försök igen om en stund."
+    },
+    "rita_catalog_empty": {
+      "message": "Philips molntjänst listar inga drycker för denna maskin, så anpassade drycker kan inte bryggas. Ladda om integrationen för att fråga igen."
+    },
+    "rita_unknown_drink": {
+      "message": "Denna maskin har ingen dryck som heter {drink}."
+    },
+    "rita_setting_not_available": {
+      "message": "{drink} har ingen {setting}-inställning."
+    },
+    "rita_invalid_value": {
+      "message": "{value} är inte en giltig {setting} för {drink}. Tillåtet: {allowed}."
+    },
+    "rita_conflicting_settings": {
+      "message": "{setting} kan inte kombineras med de andra inställningarna som anges för {drink}."
+    },
+    "rita_brew_failed": {
+      "message": "Bryggkommandot för {drink} kunde inte skickas. Kontrollera att maskinen är ansluten och att profilen finns."
+    },
+    "rita_brew_refused": {
+      "message": "Maskinen vägrade att brygga {drink}: {reason}."
+    }
   }
 }

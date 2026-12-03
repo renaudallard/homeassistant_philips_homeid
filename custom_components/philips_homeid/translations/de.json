@@ -834,5 +834,101 @@
         "name": "Fütterungsverlauf"
       }
     }
+  },
+  "selector": {
+    "rita_temperature": {
+      "options": {
+        "low": "Niedrig",
+        "medium": "Mittel",
+        "high": "Hoch"
+      }
+    },
+    "rita_shot": {
+      "options": {
+        "normal": "Normal",
+        "double_cup": "Doppelte Tasse",
+        "extra_shot": "Extra-Shot"
+      }
+    }
+  },
+  "services": {
+    "brew_custom": {
+      "name": "Individuelles Getränk zubereiten",
+      "description": "Brüht ein Getränk auf einer Rita-Espressomaschine mit Ihren eigenen Einstellungen, ohne ein Rezept zu speichern. Bei nicht festgelegten Einstellungen werden die Standardwerte des Getränks aus dem Getränkekatalog der Maschine verwendet.",
+      "fields": {
+        "device_id": {
+          "name": "Espressomaschine",
+          "description": "Die Espressomaschine „Rita“, mit der gebrüht werden soll."
+        },
+        "drink": {
+          "name": "Getränk",
+          "description": "Getränkename wie im Dropdown-Menü Integriertes Getränk (z. B. Cappuccino) oder dessen Getränke-ID."
+        },
+        "coffee_ml": {
+          "name": "Kaffeemenge",
+          "description": "Kaffeemenge in ml. Muss einer der Werte sein, die die Maschine für dieses Getränk anbietet."
+        },
+        "milk_ml": {
+          "name": "Milchmenge",
+          "description": "Milchmenge in ml, für Getränke mit Milch."
+        },
+        "water_ml": {
+          "name": "Wassermenge",
+          "description": "Heißwassermenge in ml für Getränke mit Wasser (z. B. Americano oder Heißwasser)."
+        },
+        "strength": {
+          "name": "Stärke",
+          "description": "Kaffeeintensität von 1 bis 7."
+        },
+        "temperature": {
+          "name": "Temperatur",
+          "description": "Brüh-Temperatur."
+        },
+        "shot": {
+          "name": "Shot",
+          "description": "Normal, Doppeltasse oder Extra-Shot (der Extra-Shot wird wie in der App mit Stärke 7 zubereitet)."
+        },
+        "pre_ground": {
+          "name": "Vorgemahlener Kaffee",
+          "description": "Verwenden Sie vorgemahlenen Kaffee anstelle von Bohnen. Kann nicht mit der Stärke- oder einer Shot-Option kombiniert werden."
+        },
+        "profile": {
+          "name": "Profilplatz",
+          "description": "Profilplatz (0–7), unter dem gebrüht werden soll. Standardmäßig ist das im Dropdown-Menü Brühprofil ausgewählte Profil eingestellt."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "device_not_found": {
+      "message": "Das Gerät {device_id} wurde nicht gefunden."
+    },
+    "not_rita_machine": {
+      "message": "{device} ist keine Philips HomeID Rita-Espressomaschine, die über die Cloud verbunden ist."
+    },
+    "rita_catalog_not_loaded": {
+      "message": "Der Getränkekatalog der Maschine wurde noch nicht aus der Philips-Cloud geladen. Bitte versuchen Sie es in Kürze erneut."
+    },
+    "rita_catalog_empty": {
+      "message": "In der Philips-Cloud sind keine Getränke für diese Maschine aufgeführt, daher können keine benutzerdefinierten Getränke zubereitet werden. Laden Sie die Integration neu, um die Abfrage zu wiederholen."
+    },
+    "rita_unknown_drink": {
+      "message": "Diese Maschine verfügt über kein Getränk namens {drink}."
+    },
+    "rita_setting_not_available": {
+      "message": "{drink} hat keine {setting}-Einstellung."
+    },
+    "rita_invalid_value": {
+      "message": "{value} ist keine gültige {setting} für {drink}. Zulässig: {allowed}."
+    },
+    "rita_conflicting_settings": {
+      "message": "{setting} kann nicht mit den anderen für {drink} angegebenen Einstellungen kombiniert werden."
+    },
+    "rita_brew_failed": {
+      "message": "Der Brühbefehl für {drink} konnte nicht gesendet werden. Überprüfen Sie, ob die Maschine verbunden ist und ob das Profil vorhanden ist."
+    },
+    "rita_brew_refused": {
+      "message": "Die Maschine hat sich geweigert, {drink} zuzubereiten: {reason}."
+    }
   }
 }

@@ -465,7 +465,8 @@ data:
 
 The machine has to be on and idle, and the profile must exist (create one in
 the HomeID app). The action waits a few seconds for the machine's answer and
-fails with the machine's reason if it refuses the drink. The recipe format is described in
+fails with the machine's reason if it refuses the drink. If no answer comes in
+time, it reports success and logs a warning. The recipe format is described in
 [docs/RITA_RECIPES.md](docs/RITA_RECIPES.md).
 
 ---

@@ -1004,7 +1004,12 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
                     if ctrl and ctrl != self.RITA_CTRL_NOTIFICATION:
                         return ctrl
             await asyncio.sleep(0.3)
-        _LOGGER.debug("No Status verdict for Rita brew session %s", session_id)
+        _LOGGER.warning(
+            "No answer from the machine within %s s to brew session %s, "
+            "reporting the brew as sent",
+            timeout,
+            session_id,
+        )
         return None
 
     def _rita_recipe_blob(self, slot: int) -> str | None:

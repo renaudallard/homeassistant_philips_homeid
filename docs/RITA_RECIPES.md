@@ -100,4 +100,4 @@ that was sent:
 
 `brew_custom` waits up to 8 seconds for this verdict. It raises an error when
 the machine refuses the drink, and returns normally when the drink is brewing
-or no verdict arrived in time.
+or no verdict arrived in time (logged as a warning).

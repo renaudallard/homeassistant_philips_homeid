@@ -327,3 +327,23 @@ async def test_brew_custom_names_why_the_catalog_is_absent(monkeypatch, missing,
     with pytest.raises(ServiceValidationError) as err:
         await services._async_brew_custom(call)
     assert err.value.translation_key == key
+
+
+@pytest.mark.parametrize(
+    ("status", "verdict", "warned"),
+    [
+        ({"SesOwnId": 77, "CtrlStatus": 2}, None, False),
+        ({"SesOwnId": "77", "CtrlStatus": "50"}, 50, False),
+        ({"SesOwnId": 77, "CtrlStatus": 1}, None, True),
+        ({"SesOwnId": 12, "CtrlStatus": 50}, None, True),
+    ],
+)
+@pytest.mark.asyncio
+async def test_brew_verdict(caplog, status, verdict, warned):
+    from types import SimpleNamespace
+
+    coordinator = object.__new__(PhilipsHomeIDCoordinator)
+    coordinator._state = SimpleNamespace(properties={"airfryer": status})
+    caplog.set_level("WARNING")
+    assert await coordinator._rita_brew_verdict(77, 0.05) == verdict
+    assert ("No answer from the machine" in caplog.text) is warned

@@ -268,3 +268,22 @@ def test_temperature_default_never_refuses_an_unset_temperature(
     )
     assert spec is not None
     assert _fields(build_custom_brew(spec)).get(6, 0) == expected
+
+
+@pytest.mark.parametrize(
+    ("drink", "expected"),
+    [
+        ("14", 14),
+        (" cappuccino ", 14),
+        (14, 14),
+        ("²", None),
+        ("١٤", None),
+        ("9" * 5000, None),
+    ],
+    ids=["id", "name", "int", "superscript", "arabic", "huge"],
+)
+def test_drink_lookup_by_id_or_name(drink, expected):
+    coordinator = object.__new__(PhilipsHomeIDCoordinator)
+    coordinator._rita_drink_specs = _SPECS
+    spec = coordinator.rita_drink_spec(drink)
+    assert (spec.drink_id if spec else None) == expected

@@ -1293,8 +1293,13 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         if isinstance(drink, int):
             return self._rita_drink_specs.get(drink)
         wanted = drink.strip().casefold()
-        if wanted.isdigit():
-            return self._rita_drink_specs.get(int(wanted))
+        # isdigit() alone takes "²", which int() refuses; int() also refuses
+        # strings past its digit limit.
+        if wanted.isascii() and wanted.isdigit():
+            try:
+                return self._rita_drink_specs.get(int(wanted))
+            except ValueError:
+                return None
         for spec in self._rita_drink_specs.values():
             if spec.name.casefold() == wanted:
                 return spec

@@ -1,0 +1,74 @@
+brew_custom:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: philips_homeid
+    drink:
+      required: true
+      example: "Cappuccino"
+      selector:
+        text:
+    coffee_ml:
+      example: 40
+      selector:
+        number:
+          min: 10
+          max: 400
+          step: 5
+          unit_of_measurement: mL
+          mode: box
+    milk_ml:
+      example: 120
+      selector:
+        number:
+          min: 10
+          max: 400
+          step: 5
+          unit_of_measurement: mL
+          mode: box
+    water_ml:
+      example: 150
+      selector:
+        number:
+          min: 10
+          max: 400
+          step: 5
+          unit_of_measurement: mL
+          mode: box
+    strength:
+      example: 4
+      selector:
+        number:
+          min: 1
+          max: 7
+          step: 1
+          mode: slider
+    temperature:
+      selector:
+        select:
+          translation_key: rita_temperature
+          options:
+            - low
+            - medium
+            - high
+    shot:
+      selector:
+        select:
+          translation_key: rita_shot
+          options:
+            - normal
+            - double_cup
+            - extra_shot
+    pre_ground:
+      default: false
+      selector:
+        boolean:
+    profile:
+      selector:
+        number:
+          min: 0
+          max: 7
+          step: 1
+          mode: box

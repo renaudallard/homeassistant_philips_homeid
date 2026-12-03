@@ -89,6 +89,7 @@ The supported air purifiers (AC0650, AC0651, AC0710, AC0720, AC0721, AC1715) are
 ### Espresso Machines (Rita)
 - Power on/off via shadow
 - Brew a saved profile recipe, or a built-in drink (espresso, cappuccino, and so on), each from its own dropdown and brew button
+- Brew any drink of the machine's catalog with your own coffee/milk/water volume, strength, temperature, shot and pre-ground settings through the `philips_homeid.brew_custom` action, without saving a recipe first (see below)
 - One-tap Brew Hot Water using the profile chosen in the Brew Profile dropdown
 - Abort, resume and skip step during a brew
 - Select roast level (light/medium/dark) and bean type (arabica/mix/other)
@@ -428,6 +429,44 @@ Local Condor machines (EP2520 confirmed, EP3546/SM series likely):
 </details>
 
 > **Note:** Entities are automatically filtered by device type. Only relevant sensors appear for your specific model.
+
+## Actions
+
+### `philips_homeid.brew_custom` (Rita espresso machines)
+
+Brews a drink with your own settings without saving a recipe on the machine.
+Every setting is optional; one you leave out takes the drink's default from
+the machine's drink catalog, the same value the HomeID app starts from.
+
+| Field | Description |
+|---|---|
+| `device_id` | The espresso machine |
+| `drink` | Drink name as in the Built-in Drink dropdown, or its drink id |
+| `coffee_ml`, `milk_ml`, `water_ml` | Volumes in mL; must be one of the values the machine offers for that drink. For a two-portion drink such as Espresso Doppio, `coffee_ml` is the total, as in the app |
+| `strength` | 1-7 |
+| `temperature` | `low`, `medium` or `high` |
+| `shot` | `normal`, `double_cup` or `extra_shot` (extra shot brews at strength 7, as in the app) |
+| `pre_ground` | Use pre-ground coffee (not with `strength` or a shot option) |
+| `profile` | Profile slot 0-7; defaults to the Brew Profile dropdown |
+
+A setting the drink does not have, or a value the catalog does not list, is
+refused with a message that names the allowed values.
+
+```yaml
+action: philips_homeid.brew_custom
+data:
+  device_id: 0123456789abcdef0123456789abcdef
+  drink: Cappuccino
+  coffee_ml: 60
+  milk_ml: 160
+  strength: 5
+  temperature: high
+```
+
+The machine has to be on and idle, and the profile must exist (create one in
+the HomeID app). The action waits a few seconds for the machine's answer and
+fails with the machine's reason if it refuses the drink. The recipe format is described in
+[docs/RITA_RECIPES.md](docs/RITA_RECIPES.md).
 
 ---
 

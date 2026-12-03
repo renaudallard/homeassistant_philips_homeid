@@ -834,5 +834,98 @@
         "name": "Feeding history"
       }
     }
+  },
+  "selector": {
+    "rita_temperature": {
+      "options": {
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High"
+      }
+    },
+    "rita_shot": {
+      "options": {
+        "normal": "Normal",
+        "double_cup": "Double cup",
+        "extra_shot": "Extra shot"
+      }
+    }
+  },
+  "services": {
+    "brew_custom": {
+      "name": "Brew custom drink",
+      "description": "Brews a drink on a Rita espresso machine with your own settings, without saving a recipe. Unset settings use the drink's defaults from the machine's drink catalog.",
+      "fields": {
+        "device_id": {
+          "name": "Espresso machine",
+          "description": "The Rita espresso machine to brew on."
+        },
+        "drink": {
+          "name": "Drink",
+          "description": "Drink name as in the Built-in Drink dropdown (for example Cappuccino), or its drink id."
+        },
+        "coffee_ml": {
+          "name": "Coffee volume",
+          "description": "Coffee volume in mL. Must be one of the values the machine offers for this drink."
+        },
+        "milk_ml": {
+          "name": "Milk volume",
+          "description": "Milk volume in mL, for drinks with milk."
+        },
+        "water_ml": {
+          "name": "Water volume",
+          "description": "Hot water volume in mL, for drinks with water (for example Americano or Hot Water)."
+        },
+        "strength": {
+          "name": "Strength",
+          "description": "Coffee strength from 1 to 7."
+        },
+        "temperature": {
+          "name": "Temperature",
+          "description": "Brew temperature."
+        },
+        "shot": {
+          "name": "Shot",
+          "description": "Normal, double cup, or extra shot (extra shot brews at strength 7, as in the app)."
+        },
+        "pre_ground": {
+          "name": "Pre-ground coffee",
+          "description": "Use pre-ground coffee instead of beans. Cannot be combined with strength or a shot option."
+        },
+        "profile": {
+          "name": "Profile slot",
+          "description": "Profile slot (0-7) to brew under. Defaults to the profile chosen in the Brew Profile dropdown."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "device_not_found": {
+      "message": "Device {device_id} was not found."
+    },
+    "not_rita_machine": {
+      "message": "{device} is not a Philips HomeID Rita espresso machine connected through the cloud."
+    },
+    "rita_catalog_not_loaded": {
+      "message": "The machine's drink catalog has not been loaded from the Philips cloud yet. Try again in a moment."
+    },
+    "rita_unknown_drink": {
+      "message": "This machine has no drink called {drink}."
+    },
+    "rita_setting_not_available": {
+      "message": "{drink} has no {setting} setting."
+    },
+    "rita_invalid_value": {
+      "message": "{value} is not a valid {setting} for {drink}. Allowed: {allowed}."
+    },
+    "rita_conflicting_settings": {
+      "message": "{setting} cannot be combined with the other settings given for {drink}."
+    },
+    "rita_brew_failed": {
+      "message": "The brew command for {drink} could not be sent. Check that the machine is connected and that the profile exists."
+    },
+    "rita_brew_refused": {
+      "message": "The machine refused to brew {drink}: {reason}."
+    }
   }
 }

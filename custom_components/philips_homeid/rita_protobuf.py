@@ -161,3 +161,55 @@ def decode_profile_id(blob_b64: str) -> int | None:
     (profiles reporting 0 are skipped), so it is reported as None.
     """
     return _decode_varint_field(blob_b64, 1) or None
+
+
+# RitaBrewCommand (the rcpN / RcpBinData blob) field numbers, as in the app's
+# RitaBrewCommandOuterClass, and confirmed on an EP8757/20 (host fw 3.2.94)
+# by diffing saved recipes; see docs/RITA_RECIPES.md.
+RECIPE_FIELD_RECIPE_ID = 1  # recipeId
+RECIPE_FIELD_DRINK_ID = 2  # recipeBookId
+RECIPE_FIELD_COFFEE_ML = 3  # coffeeMl
+RECIPE_FIELD_STRENGTH = 4  # aroma: 0 pre-ground, 1-7
+RECIPE_FIELD_MILK_ML = 5  # milkMl
+RECIPE_FIELD_TEMPERATURE = 6  # temperature
+RECIPE_FIELD_WATER_ML = 7  # waterMl
+RECIPE_FIELD_SHOT_MODE = 8  # numBev: single, double, extra shot
+RECIPE_FIELD_TASTE = 9  # taste
+RECIPE_FIELD_BRS_TYPE = 10  # brs_type: the drink's brewing sequence
+
+# Drinks saved by the app store 255 in strength, temperature and taste when
+# the drink has no such setting (hot water has no strength or taste, a
+# babyccino none of the three).
+RECIPE_NOT_APPLICABLE = 255
+
+
+def encode_varint(value: int) -> bytes:
+    """Encode a non-negative integer as a protobuf varint."""
+    if value < 0:
+        raise ValueError("negative varint")
+    out = bytearray()
+    while True:
+        byte = value & 0x7F
+        value >>= 7
+        if value:
+            out.append(byte | 0x80)
+        else:
+            out.append(byte)
+            return bytes(out)
+
+
+def encode_brew_command(fields: dict[int, int | None]) -> str:
+    """Encode a RitaBrewCommand blob as base64 for RcpBinData.
+
+    ``fields`` maps field numbers to varint values. None and 0 are left out,
+    as proto3 does and as the app's own blobs show: a pre-ground recipe has
+    no strength field, a low temperature no temperature field.
+    """
+    data = bytearray()
+    for field_number in sorted(fields):
+        value = fields[field_number]
+        if not value:
+            continue
+        data += encode_varint(field_number << 3)  # wire type 0
+        data += encode_varint(value)
+    return base64.b64encode(bytes(data)).decode("ascii")

@@ -287,3 +287,43 @@ def test_drink_lookup_by_id_or_name(drink, expected):
     coordinator._rita_drink_specs = _SPECS
     spec = coordinator.rita_drink_spec(drink)
     assert (spec.drink_id if spec else None) == expected
+
+
+@pytest.mark.parametrize(
+    ("fetched", "running", "specs", "missing"),
+    [
+        (False, False, {}, False),
+        (False, True, {}, False),
+        (True, True, {}, False),
+        (True, False, {}, True),
+        (True, False, _SPECS, False),
+    ],
+)
+def test_catalog_missing_only_once_the_fetch_is_over(fetched, running, specs, missing):
+    coordinator = object.__new__(PhilipsHomeIDCoordinator)
+    coordinator._rita_drinks_fetched = fetched
+    coordinator._rita_drinks_fetch_running = running
+    coordinator._rita_drink_specs = specs
+    assert coordinator.rita_drink_specs_missing is missing
+
+
+@pytest.mark.parametrize(
+    ("missing", "key"),
+    [(False, "rita_catalog_not_loaded"), (True, "rita_catalog_empty")],
+)
+@pytest.mark.asyncio
+async def test_brew_custom_names_why_the_catalog_is_absent(monkeypatch, missing, key):
+    from types import SimpleNamespace
+
+    from homeassistant.exceptions import ServiceValidationError
+
+    from custom_components.philips_homeid import services
+
+    stub = SimpleNamespace(
+        rita_drink_specs_loaded=False, rita_drink_specs_missing=missing
+    )
+    monkeypatch.setattr(services, "_rita_coordinator", lambda hass, device_id: stub)
+    call = SimpleNamespace(hass=None, data={"device_id": "x", "drink": "Espresso"})
+    with pytest.raises(ServiceValidationError) as err:
+        await services._async_brew_custom(call)
+    assert err.value.translation_key == key

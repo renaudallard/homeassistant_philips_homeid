@@ -1311,6 +1311,18 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         return bool(self._rita_drink_specs)
 
     @property
+    def rita_drink_specs_missing(self) -> bool:
+        """Return whether the catalog fetch is over for good and gave nothing.
+
+        The fetch runs once per session, so asking again will not help.
+        """
+        return (
+            self._rita_drinks_fetched
+            and not self._rita_drinks_fetch_running
+            and not self._rita_drink_specs
+        )
+
+    @property
     def keep_warm_time(self) -> int:
         """Return keep warm time in seconds."""
         return self._keep_warm_time

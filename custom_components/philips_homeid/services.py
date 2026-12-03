@@ -104,7 +104,12 @@ async def _async_brew_custom(call: ServiceCall) -> None:
     coordinator = _rita_coordinator(call.hass, call.data[ATTR_DEVICE_ID])
     if not coordinator.rita_drink_specs_loaded:
         raise ServiceValidationError(
-            translation_domain=DOMAIN, translation_key="rita_catalog_not_loaded"
+            translation_domain=DOMAIN,
+            translation_key=(
+                "rita_catalog_empty"
+                if coordinator.rita_drink_specs_missing
+                else "rita_catalog_not_loaded"
+            ),
         )
     drink = call.data[ATTR_DRINK]
     spec = coordinator.rita_drink_spec(drink)

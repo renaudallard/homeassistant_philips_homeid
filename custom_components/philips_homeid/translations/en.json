@@ -909,6 +909,9 @@
     "rita_catalog_not_loaded": {
       "message": "The machine's drink catalog has not been loaded from the Philips cloud yet. Try again in a moment."
     },
+    "rita_catalog_empty": {
+      "message": "The Philips cloud lists no drinks for this machine, so custom drinks cannot be brewed. Reload the integration to ask again."
+    },
     "rita_unknown_drink": {
       "message": "This machine has no drink called {drink}."
     },

@@ -89,6 +89,7 @@ from .local_api import (
     keep_warm_method_for_port,
 )
 from .mqtt_api import PhilipsMQTTClient
+from .rita_custom_brew import RitaDrinkSpec
 from .rita_protobuf import decode_profile_id
 
 _LOGGER = logging.getLogger(__name__)
@@ -151,6 +152,8 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         self._rita_brew_recipe_id: int = 0  # Rita espresso: saved recipe slot to brew
         self._rita_brew_drink_id: int = 0  # Rita espresso: built-in drink id to brew
         self._rita_drink_catalog: dict[int, str] = {}  # live per-model drink list
+        # The same catalog with each drink's settings, for brew_custom.
+        self._rita_drink_specs: dict[int, RitaDrinkSpec] = {}
         self._rita_drinks_fetched: bool = False  # one-shot fetch guard (per session)
         self._rita_drinks_fetch_running: bool = False  # in-flight guard
         self._rita_drinks_retry_after: float = 0.0  # monotonic gate after a failure
@@ -942,6 +945,68 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             )
         return await self.async_rita_brew_builtin(profile_slot, selection)
 
+    # Rita CtrlStatus values (sensor rita_control_status) that do not mean
+    # the machine refused a command.
+    RITA_CTRL_NOTIFICATION = 1
+    RITA_CTRL_NO_ERROR = 2
+    # async_rita_brew_custom result when the command never reached the machine.
+    RITA_BREW_NOT_SENT = -1
+
+    async def async_rita_brew_custom(
+        self, blob: str, profile_slot: int | None = None, timeout: float = 8.0
+    ) -> int | None:
+        """Brew a one-off recipe blob (APK REMOTE_BREW_CUSTOM).
+
+        The machine brews the RitaBrewCommand it is sent whether or not it is
+        saved in a profile, so brew_custom builds one with the requested
+        settings and sends it here. The profile only has to exist; the slot
+        defaults to the one chosen in the Brew Profile dropdown.
+
+        The setPort reply only says the command arrived. Whether the machine
+        took the recipe shows a moment later on the Status port, under the
+        session id that was sent: CtrlStatus no_error with McState brewing,
+        or a refusal code such as non_existent_or_invalid_recipe (50). This
+        waits for that and returns None when the brew started (or no verdict
+        came in time), the refusal code otherwise, or RITA_BREW_NOT_SENT.
+        """
+        slot = self._rita_brew_profile_id if profile_slot is None else profile_slot
+        wire_id = self._rita_profile_wire_id(slot)
+        if wire_id is None:
+            return self.RITA_BREW_NOT_SENT
+        session_id = self._rita_session_id()
+        sent = await self._rita_control(
+            {
+                "CtrlCmd": self.RITA_CMD_REMOTE_BREW_CUSTOM,
+                "SesOwnId": session_id,
+                "Profile_id": wire_id,
+                "RcpBinData": blob,
+            }
+        )
+        if not sent:
+            return self.RITA_BREW_NOT_SENT
+        return await self._rita_brew_verdict(session_id, timeout)
+
+    async def _rita_brew_verdict(self, session_id: int, timeout: float) -> int | None:
+        """Wait for the Status port to accept or refuse a brew session."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout
+        while loop.time() < deadline:
+            status = self._state.properties.get("airfryer") if self._state else None
+            if isinstance(status, dict):
+                try:
+                    reported = int(status.get("SesOwnId", 0))
+                    ctrl = int(status.get("CtrlStatus", 0))
+                except (TypeError, ValueError):
+                    reported = ctrl = 0
+                if reported == session_id:
+                    if ctrl == self.RITA_CTRL_NO_ERROR:
+                        return None
+                    if ctrl and ctrl != self.RITA_CTRL_NOTIFICATION:
+                        return ctrl
+            await asyncio.sleep(0.3)
+        _LOGGER.debug("No Status verdict for Rita brew session %s", session_id)
+        return None
+
     def _rita_recipe_blob(self, slot: int) -> str | None:
         """Return the base64 RitaBrewCommand blob for a recipe slot, if any.
 
@@ -1199,6 +1264,46 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
                 continue
             catalog[drink_id] = name.strip()
         return catalog
+
+    @staticmethod
+    def _parse_rita_drink_specs(
+        items: list[dict[str, Any]], ctn: str
+    ) -> dict[int, RitaDrinkSpec]:
+        """Build {drinkID: RitaDrinkSpec} from a capabilities response.
+
+        Unlike the dropdown catalog this keeps hot water, which brew_custom
+        can brew with a chosen volume. Drinks for another CTN are dropped.
+        """
+        specs: dict[int, RitaDrinkSpec] = {}
+        if not isinstance(items, list):
+            return specs
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            ctns = item.get("ctnNumbers")
+            if not isinstance(ctns, list) or ctn not in ctns:
+                continue
+            spec = RitaDrinkSpec.from_catalog(item)
+            if spec is not None:
+                specs[spec.drink_id] = spec
+        return specs
+
+    def rita_drink_spec(self, drink: int | str) -> RitaDrinkSpec | None:
+        """Return the catalog spec for a drink id or (case-insensitive) name."""
+        if isinstance(drink, int):
+            return self._rita_drink_specs.get(drink)
+        wanted = drink.strip().casefold()
+        if wanted.isdigit():
+            return self._rita_drink_specs.get(int(wanted))
+        for spec in self._rita_drink_specs.values():
+            if spec.name.casefold() == wanted:
+                return spec
+        return None
+
+    @property
+    def rita_drink_specs_loaded(self) -> bool:
+        """Return whether the drink catalog with settings has been fetched."""
+        return bool(self._rita_drink_specs)
 
     @property
     def keep_warm_time(self) -> int:
@@ -1906,6 +2011,7 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             finally:
                 await cloud_api.close()
             catalog = self._parse_rita_capabilities(items, ctn)
+            self._rita_drink_specs = self._parse_rita_drink_specs(items, ctn)
             if catalog:
                 self._rita_drink_catalog = catalog
                 _LOGGER.info(

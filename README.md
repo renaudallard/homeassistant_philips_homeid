@@ -30,7 +30,8 @@ Control your Philips domestic appliances through Home Assistant. Local control f
 | **Multicookers** | NX0950 | HERMES | Port `hermesac` |
 | **Espresso Machines** | EP8757 | RITA | Cloud relay (FUSION MQTT) |
 | **Espresso Machines** | EP2520 (Flash_Entry_P, Series 3200) | | Local Condor, power + brew control |
-| **Espresso Machines** | EP3546, SM series | | Local Condor, needs tester |
+| **Espresso Machines** | EP3546 (Flash_Basic_SLW) | | Local Condor, readings confirmed on firmware 01.02.12, power and brew not yet tested |
+| **Espresso Machines** | SM series | | Local Condor, needs tester |
 | **Pet Feeders** | PAW5320 (Smart Feeder with Camera) | HomeID pet cloud, Tuya | Schedules, history, status and feed now, see [Pet Feeder](#pet-feeder-paw5320-details) |
 
 > **Note:** Some devices report their internal codename (e.g., "Venus2", "Spectre") instead of the marketing model number (e.g., "HD9880"). The integration recognizes both.
@@ -405,7 +406,7 @@ Rita-class machines (EP8757 and similar) over FUSION cloud relay:
 | Sensor | Firmware Update State | OTA download and validation state from the shadow (diagnostic) |
 | Binary Sensor | Firmware Update Available | A firmware job is queued in the cloud, read-only (diagnostic) |
 
-Local Condor machines (EP2520 confirmed, EP3546/SM series likely):
+Local Condor machines (EP2520 confirmed, EP3546 readings confirmed, SM series likely):
 
 | Type | Entity | Description |
 |------|--------|-------------|

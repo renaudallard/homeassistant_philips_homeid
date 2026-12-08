@@ -149,11 +149,15 @@ class LocalDeviceInfo:
     # Discovered airfryer port name (cached after first successful request)
     # None = not yet probed, False = not an airfryer, str = port name
     airfryer_port: str | bool | None = None
-    # Espresso ports probe result (cached after first probe)
-    # None = not yet probed, False = not an espresso machine
+    # Espresso ports probe result, kept for the session
+    # None = not settled (unprobed, or only passing failures so far),
+    # False = not an espresso machine,
+    # True = they returned data, so a later error cannot mark them absent
     espresso_port: bool | None = None
-    # Air-purifier ports probe result (cached after first probe)
-    # None = not yet probed, False = not an air purifier
+    # Air-purifier ports probe result, kept for the session
+    # None = not settled (unprobed, or only passing failures so far),
+    # False = not an air purifier,
+    # True = they returned data, so a later error cannot mark them absent
     purifier_port: bool | None = None
 
 

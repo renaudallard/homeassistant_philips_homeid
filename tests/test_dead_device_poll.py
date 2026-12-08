@@ -1,10 +1,12 @@
-"""Tests for polling a device that has stopped answering.
+"""Tests for polling a device that has stopped answering, or answers errors.
 
 A poll reads the ports one at a time, so an appliance that is off or whose
 web server has wedged used to cost a full request timeout on every one of
 them: seven timeouts a cycle for an airfryer, and eleven while the airfryer
 port is still unknown. They all sit behind the same socket, so the first
-unanswered read is the answer for the rest of the cycle.
+unanswered read is the answer for the rest of the cycle. An error status
+is an answer, and once a port has returned data, errors no longer mark it
+absent.
 """
 
 from unittest.mock import AsyncMock, MagicMock
@@ -211,3 +213,55 @@ async def test_the_purifier_read_stops_at_a_silence_after_a_refusal():
 
     assert state is None
     assert ports == ["status", "air"]
+
+
+@pytest.mark.asyncio
+async def test_an_espresso_machine_that_answered_keeps_its_ports():
+    """Errors after its ports have answered cannot mark them absent.
+
+    A machine that reboots can answer errors for a poll or two. Its ports
+    used to be marked absent then, and its readings stopped until the
+    entry reloaded.
+    """
+    answers = {
+        "machinestatus": {"mainstate": 2},
+        "configuration": {"recipelist": [2, 6]},
+        "firmware": {"version": "01.02.12"},
+    }
+    api, ports = _api(answers)
+    device = _device(airfryer_port=False, purifier_port=False)
+    assert await api.get_full_state(device) is not None
+    assert device.espresso_port is True
+
+    answers.update(machinestatus=REFUSED, configuration=REFUSED)
+    assert await api.get_full_state(device) is not None
+    assert device.espresso_port is True
+
+    ports.clear()
+    await api.get_full_state(device)
+    assert ports[0] == "machinestatus"
+
+
+@pytest.mark.asyncio
+async def test_a_purifier_that_answered_keeps_its_ports():
+    """The same holds for a purifier."""
+    answers = {
+        "status": {"pwr": "1"},
+        "air": REFUSED,
+        "fltsts": REFUSED,
+        "machinestatus": REFUSED,
+        "configuration": REFUSED,
+        "firmware": {"version": "1.6.0"},
+    }
+    api, ports = _api(answers)
+    device = _device(airfryer_port=False)
+    assert await api.get_full_state(device) is not None
+    assert device.purifier_port is True
+
+    answers.update(status=REFUSED)
+    assert await api.get_full_state(device) is not None
+    assert device.purifier_port is True
+
+    ports.clear()
+    await api.get_full_state(device)
+    assert ports[0] == "status"

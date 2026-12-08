@@ -1143,10 +1143,10 @@ class PhilipsLocalAPI:
 
         # Get status/air/filter for non-airfryer devices (air purifiers).
         # Airfryers don't have these endpoints (return 501), so skip to
-        # avoid noisy warnings every poll cycle. Cache a negative sentinel
-        # the same way as airfryer/espresso, so that a device without them,
-        # such as an espresso machine whose model is not recognised, stops
-        # being asked once a poll has settled it.
+        # avoid noisy warnings every poll cycle. The verdict is kept the
+        # same way as airfryer/espresso: a device without them, such as an
+        # espresso machine whose model is not recognised, stops being asked
+        # once a poll has settled it, and ports that returned data are kept.
         if not airfryer and device.purifier_port is not False:
             purifier_found = False
             status = await self.get_status(device)
@@ -1175,18 +1175,23 @@ class PhilipsLocalAPI:
                 purifier_found = True
                 state.properties.update(filters)
 
-            if not purifier_found and has_auth and not self._probe_transient:
+            if purifier_found:
+                device.purifier_port = True
+            elif (
+                device.purifier_port is None and has_auth and not self._probe_transient
+            ):
                 device.purifier_port = False
 
         if self._device_unreachable(got_data):
             return None
 
         # Espresso machines (EP/SM models) expose their state on the
-        # "machinestatus" and "configuration" ports. Probe once on non-airfryer
-        # devices, then cache a negative sentinel so non-espresso devices (air
-        # purifiers, etc.) don't log warnings every poll cycle. Confirmed on
-        # EP2520. Skipped without auth, since unauthenticated probes only
-        # produce noise.
+        # "machinestatus" and "configuration" ports. Probe them on
+        # non-airfryer devices until a poll settles it: absent for other
+        # devices (air purifiers, etc.), so they don't log warnings every
+        # poll cycle, or present for the session once they returned data.
+        # Confirmed on EP2520. Skipped without auth, since unauthenticated
+        # probes only produce noise.
         if not airfryer and device.espresso_port is not False and has_auth:
             found_any = False
             for port in ("machinestatus", "configuration"):
@@ -1208,7 +1213,9 @@ class PhilipsLocalAPI:
                     # port sits behind the same socket, so asking it only
                     # spends a timeout.
                     break
-            if not found_any and not self._probe_transient:
+            if found_any:
+                device.espresso_port = True
+            elif device.espresso_port is None and not self._probe_transient:
                 device.espresso_port = False
 
         if self._device_unreachable(got_data):

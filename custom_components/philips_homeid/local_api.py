@@ -1144,8 +1144,9 @@ class PhilipsLocalAPI:
         # Get status/air/filter for non-airfryer devices (air purifiers).
         # Airfryers don't have these endpoints (return 501), so skip to
         # avoid noisy warnings every poll cycle. Cache a negative sentinel
-        # the same way as airfryer/espresso so espresso machines (which
-        # also fail these probes) stop hammering them after the first poll.
+        # the same way as airfryer/espresso, so that a device without them,
+        # such as an espresso machine whose model is not recognised, stops
+        # being asked once a poll has settled it.
         if not airfryer and device.purifier_port is not False:
             purifier_found = False
             status = await self.get_status(device)

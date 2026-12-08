@@ -63,6 +63,7 @@ from .const import (
 from .coordinator import PhilipsHomeIDCoordinator
 from .local_api import LocalDeviceInfo, PhilipsLocalAPI
 from .mqtt_api import FusionDeviceInfo, MqttCredentialsRejected, PhilipsMQTTClient
+from .sensor_descriptions import get_device_type
 from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
@@ -388,6 +389,14 @@ async def _async_setup_local_entry(hass: HomeAssistant, entry: ConfigEntry) -> b
             new_data = {**entry.data, CONF_ENCRYPTION_KEY: key}
             hass.config_entries.async_update_entry(entry, data=new_data)
             _LOGGER.info("Encryption key stored for %s", host)
+
+    # An espresso machine has none of the airfryer or purifier ports (an
+    # EP3546 answers each with a 422), so probing them only logs a warning
+    # apiece. Its model already says what it is: mark those ports absent up
+    # front.
+    if get_device_type(device_info.model_name) == "espresso":
+        device_info.airfryer_port = False
+        device_info.purifier_port = False
 
     # Create coordinator
     coordinator = PhilipsHomeIDCoordinator(hass, api, device_info, entry)

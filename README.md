@@ -699,7 +699,7 @@ If `network_node.db` is empty in the SQLite editor, your device firmware stores 
 | Payload Encryption | None over HTTPS. A device answering on plain HTTP would get AES-128-CBC/PKCS7 bodies (key fetched from `/security`), a path no known device uses |
 | Discovery | Zeroconf (`_philipscondor._tcp.local.` or `_http._tcp.local.`) / SSDP (`urn:philips-com:device:DiProduct:1`) |
 | Polling | Local devices: configurable via integration options (default: 60s idle, 10s cooking). A cycle whose first read goes unanswered stops there instead of timing out on every port. FUSION devices push their state, with a heartbeat every 5 minutes (20s while an air fryer is cooking) |
-| Port Discovery | Model-based lookup (HD9280 -> `airfryer`, HD9880 -> `venusaf`, etc.), falls back to probing |
+| Port Discovery | Model-based lookup (HD9280 -> `airfryer`, HD9880 -> `venusaf`, etc.), falls back to probing. An espresso machine whose model is recognised (EP or SM) is only asked for its own ports and its firmware |
 | Cloud Relay | FUSION devices via MQTT over WSS (AWS IoT, paho-mqtt, NCP port commands) |
 | Translations | 12 languages: EN, FR, DE, NL, IT, ES, PT, PT-BR, PL, ZH-HANS, KO, SV |
 

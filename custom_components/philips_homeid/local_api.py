@@ -1195,6 +1195,11 @@ class PhilipsLocalAPI:
                         mainstate = espresso_data.get("mainstate")
                         if mainstate is not None:
                             state.power_on = state.power_on or mainstate >= 2
+                elif self._device_unreachable(got_data):
+                    # No data so far and no reply to this read: the other
+                    # port sits behind the same socket, so asking it only
+                    # spends a timeout.
+                    break
             if not found_any and not self._probe_transient:
                 device.espresso_port = False
 

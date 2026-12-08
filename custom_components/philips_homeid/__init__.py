@@ -393,10 +393,12 @@ async def _async_setup_local_entry(hass: HomeAssistant, entry: ConfigEntry) -> b
     # An espresso machine has none of the airfryer or purifier ports (an
     # EP3546 answers each with a 422), so probing them only logs a warning
     # apiece. Its model already says what it is: mark those ports absent up
-    # front.
+    # front, and its own present, so that errors while it is still starting
+    # up cannot mark them absent.
     if get_device_type(device_info.model_name) == "espresso":
         device_info.airfryer_port = False
         device_info.purifier_port = False
+        device_info.espresso_port = True
 
     # Create coordinator
     coordinator = PhilipsHomeIDCoordinator(hass, api, device_info, entry)

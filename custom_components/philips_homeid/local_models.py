@@ -152,7 +152,8 @@ class LocalDeviceInfo:
     # Espresso ports probe result, kept for the session
     # None = not settled (unprobed, or only passing failures so far),
     # False = not an espresso machine,
-    # True = they returned data, so a later error cannot mark them absent
+    # True = they returned data or the model names an espresso machine,
+    # so a later error cannot mark them absent
     espresso_port: bool | None = None
     # Air-purifier ports probe result, kept for the session
     # None = not settled (unprobed, or only passing failures so far),

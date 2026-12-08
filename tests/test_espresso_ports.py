@@ -79,14 +79,17 @@ async def _set_up(model, probed=""):
     return coord_cls.call_args.args[2], at_first_poll
 
 
-async def _poll(device):
-    """Poll the device once and return the ports asked, in order."""
+async def _poll(device, answers=ESPRESSO_PORTS):
+    """Poll the device once and return the ports asked, in order.
+
+    A port missing from answers answers an error status.
+    """
     api = PhilipsLocalAPI()
     asked = []
 
     async def request(device, port_name, *args, **kwargs):
         asked.append(port_name)
-        return ESPRESSO_PORTS.get(port_name)
+        return answers.get(port_name)
 
     api._request = AsyncMock(side_effect=request)
     state = await api.get_full_state(device)
@@ -126,3 +129,24 @@ async def test_the_model_the_probe_found_decides():
     assert device.model_name == "Flash_Basic_SLW EP3546"
     assert at_first_poll["airfryer_port"] is False
     assert at_first_poll["purifier_port"] is False
+
+
+@pytest.mark.asyncio
+async def test_a_slow_start_cannot_mark_the_espresso_ports_absent():
+    """Errors on the first polls after a start leave the ports in place.
+
+    A machine still starting up can answer errors on its own ports for
+    more than one poll. Its model says it has them, so the reads go on.
+    """
+    device, at_first_poll = await _set_up("Flash_Basic_SLW EP3546")
+    assert at_first_poll["espresso_port"] is True
+
+    booting = {"firmware": {"version": "01.02.12"}}
+    for _ in range(2):
+        assert await _poll(device, booting) == [
+            "machinestatus",
+            "configuration",
+            "firmware",
+        ]
+    assert device.espresso_port is True
+    assert await _poll(device) == ["machinestatus", "configuration", "firmware"]

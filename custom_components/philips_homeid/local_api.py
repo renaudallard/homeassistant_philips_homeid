@@ -1190,6 +1190,7 @@ class PhilipsLocalAPI:
         # non-airfryer devices until a poll settles it: absent for other
         # devices (air purifiers, etc.), so they don't log warnings every
         # poll cycle, or present for the session once they returned data.
+        # An espresso machine whose model says so starts out present.
         # Confirmed on EP2520. Skipped without auth, since unauthenticated
         # probes only produce noise.
         if not airfryer and device.espresso_port is not False and has_auth:

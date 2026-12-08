@@ -1155,12 +1155,19 @@ class PhilipsLocalAPI:
                 purifier_found = True
                 state.power_on = status.get("pwr") == "1"
                 state.properties.update(status)
+            elif self._device_unreachable(got_data):
+                # No data so far and no reply to this read: the other ports
+                # sit behind the same socket, so asking them only spends a
+                # timeout each.
+                return None
 
             air = await self.get_air_quality(device)
             if air:
                 got_data = True
                 purifier_found = True
                 state.properties.update(air)
+            elif self._device_unreachable(got_data):
+                return None
 
             filters = await self.get_filter_status(device)
             if filters:

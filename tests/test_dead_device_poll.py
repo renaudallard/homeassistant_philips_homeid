@@ -159,3 +159,55 @@ async def test_an_espresso_machine_offline_at_start_keeps_its_ports_unknown():
 
     assert await api.get_full_state(device) is None
     assert device.espresso_port is None
+
+
+@pytest.mark.asyncio
+async def test_the_purifier_read_stops_at_the_first_silence():
+    """A silent purifier costs one read a cycle, not one per port."""
+    api, ports = _api({})
+    device = _device(airfryer_port=False)
+
+    state = await api.get_full_state(device)
+
+    assert state is None
+    assert ports == ["status"]
+    assert device.purifier_port is None
+
+
+@pytest.mark.asyncio
+async def test_a_refused_purifier_port_is_not_a_silent_purifier():
+    """A purifier that refuses one port has the others read as before."""
+    api, ports = _api(
+        {
+            "status": REFUSED,
+            "air": REFUSED,
+            "fltsts": {"fltsts0": 100},
+            "machinestatus": REFUSED,
+            "configuration": REFUSED,
+            "firmware": {"version": "1.6.0"},
+        }
+    )
+
+    state = await api.get_full_state(_device(airfryer_port=False))
+
+    assert state is not None
+    assert state.properties["fltsts0"] == 100
+    assert ports == [
+        "status",
+        "air",
+        "fltsts",
+        "machinestatus",
+        "configuration",
+        "firmware",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_the_purifier_read_stops_at_a_silence_after_a_refusal():
+    """A refusal is an answer, but no data: the next silence still ends it."""
+    api, ports = _api({"status": REFUSED})
+
+    state = await api.get_full_state(_device(airfryer_port=False))
+
+    assert state is None
+    assert ports == ["status", "air"]

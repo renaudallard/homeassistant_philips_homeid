@@ -481,6 +481,15 @@ def _cleanup_stale_entities(
         )
         return
 
+    # The same goes for an espresso machine whose ports are known to be
+    # there: one still starting up can answer the first poll with errors on
+    # them.
+    if device.espresso_port is True and not (
+        "machinestatus" in state.properties and "configuration" in state.properties
+    ):
+        _LOGGER.debug("Skipping stale entity cleanup: espresso data not in yet")
+        return
+
     registry = er.async_get(hass)
     entries = er.async_entries_for_config_entry(registry, entry.entry_id)
 

@@ -14,6 +14,8 @@ from custom_components.philips_homeid.local_models import (
 # tests pass no matter what the guard does.
 PM1 = "pm1"
 TVOC = "tvoc"
+MAINSTATE = "espresso_mainstate"
+HARDNESS = "espresso_water_hardness"
 
 
 def _state(properties):
@@ -95,3 +97,34 @@ def test_unreported_property_is_removed():
     """Cleanup still does its job once the device has reported its state."""
     registry = _run_cleanup(_coordinator(_state({PM1: 3})), [PM1, TVOC])
     registry.async_remove.assert_called_once_with(f"sensor.{TVOC}")
+
+
+def test_known_espresso_ports_without_data_remove_nothing():
+    """A slow start can leave the first poll with the firmware only.
+
+    The espresso entities would come back on a later poll, but they would
+    be gone until then, and Home Assistant before 2025.7 does not give them
+    their names and areas back.
+    """
+    coordinator = _coordinator(_state({"firmware": {}}))
+    coordinator.device_info.espresso_port = True
+    registry = _run_cleanup(coordinator, [MAINSTATE, HARDNESS])
+    registry.async_remove.assert_not_called()
+
+
+def test_one_espresso_port_missing_removes_nothing():
+    """Each port carries its own entities, so both have to be in."""
+    coordinator = _coordinator(_state({"machinestatus": {"mainstate": 2}}))
+    coordinator.device_info.espresso_port = True
+    registry = _run_cleanup(coordinator, [MAINSTATE, HARDNESS])
+    registry.async_remove.assert_not_called()
+
+
+def test_espresso_entities_are_cleaned_once_both_ports_report():
+    """With both ports in, an entity whose property is gone is removed."""
+    coordinator = _coordinator(
+        _state({"machinestatus": {"mainstate": 2}, "configuration": {"asotime": 30}})
+    )
+    coordinator.device_info.espresso_port = True
+    registry = _run_cleanup(coordinator, [MAINSTATE, HARDNESS])
+    registry.async_remove.assert_called_once_with(f"sensor.{HARDNESS}")

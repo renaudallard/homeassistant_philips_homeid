@@ -302,7 +302,8 @@ on hashlib, hmac and cryptography), so nothing extra is installed.
 | `food_level_low`, `food_outlet_stuck` on a PAW5320 | live, read only |
 | `device_online`, `device_offline` on a PAW5320 | **not observed live**: none in a 7 day window; types from `petsseries` |
 | Desiccant timer response of a PAW5320 | live, read only: `expiryDate` and `lastReplacedDate`; not yet compared with the app screen |
-| Desiccant reset, camera read and camera switch | **not yet tried on a feeder**; requests from the HomeID app 8.23.0 |
+| Camera read | live, read only: matched the app (build d9fcbe2) |
+| Desiccant reset and camera switch | **not yet tried on a feeder**; requests from the HomeID app 8.23.0 |
 | Why a long events window loses its oldest events | not established; single days, as the app reads them, gave a consistent set, and the integration reads single days since build 3891026 |
 | `mealAmount` unit | not established; it equalled the portions in two feeds |
 | Feeder behaviour at DST changes | not established |

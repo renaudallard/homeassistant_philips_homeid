@@ -583,8 +583,9 @@ logger:
   logs:
     custom_components.philips_homeid.tuya_api: debug
 ```
-The camera switch, the desiccant reset and the Tuya settings have not yet
-been tried on a real feeder. Live video and pictures are out of scope. The protocol and the limits
+The camera state and the Tuya settings, as read on a tester's PAW5320,
+matched the app; changing them and the desiccant reset have not yet been
+tried on a real feeder. Live video and pictures are out of scope. The protocol and the limits
 of what has been verified on a real feeder are in
 [docs/PAW5320_PROTOCOL.md](docs/PAW5320_PROTOCOL.md).
 

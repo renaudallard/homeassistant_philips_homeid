@@ -356,8 +356,8 @@ so a PAW5320 has neither.
 | Feed now `{"201": n}` on a PAW5320 | live: 1 and 2 portions dispensed, one `meal_dispensed` each with `source` `device` (build 090a418) |
 | Feed now on a session over a day old | live: a press 33 hours after the previous one, no new login (build 6767ad8) |
 | Feed now on an expired session, failure paths | not established |
-| Tuya home device list, read alone outside a batch | **not yet tried**; request from the HomeID app 8.23.0 and `tuya-mobile` |
-| Motion sensitivity, high contrast mode and sound | **not yet tried on a feeder**; data points from the HomeID app 8.23.0 |
+| Tuya home device list, read alone outside a batch | live on one account (build d9fcbe2); request from the HomeID app 8.23.0 and `tuya-mobile` |
+| Motion sensitivity, high contrast mode and sound | read live, matched the app (build d9fcbe2); changing them **not yet tried on a feeder**; data points from the HomeID app 8.23.0 |
 
 ## Open questions
 

@@ -590,8 +590,9 @@ is cancelled before it ends, the meals stay unavailable until the next poll.
 Changes go one at a time, each after the meals read back from the one
 before, so two edits of a meal at once both keep their changes. While the
 last poll failed, editing or deleting a meal is refused, since the meals
-Home Assistant holds may be out of date. Meal changes have not yet been
-tried on a real feeder.
+Home Assistant holds may be out of date. Adding, editing, disabling,
+enabling and deleting a meal have been tried on a tester's PAW5320; a time
+conflict has not.
 
 ---
 

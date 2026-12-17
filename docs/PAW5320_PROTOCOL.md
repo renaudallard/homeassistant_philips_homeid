@@ -121,6 +121,11 @@ The HomeID app 8.23.0 reads `amount` and `time`; both spellings are accepted.
   connection, never a `POST` or `PATCH`, and that can only delete the same
   meal. After every write, also one that failed or timed out, the meals are
   read again, since the change may still have been applied.
+- *Live* on a tester's PAW5320 with build b85c662: a test meal of 1 portion,
+  a few days ahead, was added, its time edited, then disabled, enabled again
+  and deleted, and the meals were read back after each change. The edit kept
+  its name, weekday, portions and enabled state, and the other meals stayed
+  as they were. A 409 has not been tried.
 
 ## History and status events
 
@@ -252,7 +257,7 @@ on hashlib, hmac and cryptography), so nothing extra is installed.
 | Discovery through the pet registry | live, read only |
 | Reading meals, home time zone | live, read only |
 | `meal_dispensed` history | live, read only |
-| Adding, editing, enabling, disabling and deleting meals | **not yet tried on a feeder**; requests from the HomeID app 8.23.0 |
+| Adding, editing, enabling, disabling and deleting meals | live: a test meal added, its time edited, disabled, enabled and deleted (build b85c662); a 409 not tried; requests from the HomeID app 8.23.0 |
 | `food_level_low`, `food_outlet_stuck` on a PAW5320 | live, read only |
 | `device_online`, `device_offline` on a PAW5320 | **not observed live**: none in a 7 day window; types from `petsseries` |
 | Desiccant timer response of a PAW5320 | live, read only: `expiryDate` and `lastReplacedDate`; not yet compared with the app screen |

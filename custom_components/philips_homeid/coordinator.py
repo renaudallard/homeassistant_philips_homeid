@@ -96,14 +96,14 @@ from .rita_protobuf import decode_profile_id
 
 _LOGGER = logging.getLogger(__name__)
 
+# The finish time only moves when the countdown drifts from it by this much,
+# so the timestamp does not change with every second the device reports.
+_FINISH_TIME_TOLERANCE = timedelta(seconds=30)
+
 # How long a FUSION write waits for the appliance's reply. An HD9875 answers
 # within half a second through the cloud relay; this stays well inside the
 # ten second status waits that follow a write.
 _WRITE_REPLY_TIMEOUT = 5.0
-
-# The finish time only moves when the countdown drifts from it by this much,
-# so the timestamp does not change with every second the device reports.
-_FINISH_TIME_TOLERANCE = timedelta(seconds=30)
 
 
 class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):

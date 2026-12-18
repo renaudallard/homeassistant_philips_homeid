@@ -24,6 +24,7 @@ class _Stub:
     _current_raw_temp_unit = PhilipsHomeIDCoordinator._current_raw_temp_unit
     _get_airfryer_status = PhilipsHomeIDCoordinator._get_airfryer_status
     is_airfryer_cooking = PhilipsHomeIDCoordinator.is_airfryer_cooking
+    _is_airfryer_paused = PhilipsHomeIDCoordinator._is_airfryer_paused
 
     def __init__(self, port, status="mainmenu"):
         self._is_fusion = True
@@ -105,3 +106,29 @@ async def test_a_spectre_still_sends_its_values_with_the_setting_status():
     await stub.async_airfryer_update_settings(temp=200)
 
     assert stub.sent[-1]["status"] == "setting"
+
+
+@pytest.mark.asyncio
+async def test_a_paused_spectre_takes_its_values_without_a_status():
+    """The app sends a paused SPECTRE time, temp and unit alone
+    (CookingSettingsUpdateRequest). A setting status would send the paused
+    cook back to its setting step.
+    """
+    stub = _Stub(PORT_AIRFRYER, status="pause")
+
+    await stub.async_airfryer_update_settings(temp=200)
+    await stub.async_airfryer_update_settings(time_seconds=960)
+
+    assert stub.sent == [
+        {"temp": 200, "temp_unit": False},
+        {"time": 960, "temp_unit": False},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_paused_venus_still_takes_its_values_alone():
+    stub = _Stub(PORT_VENUS1AF, status="pause")
+
+    await stub.async_airfryer_update_settings(temp=200)
+
+    assert stub.sent == [{"temp": 200}]

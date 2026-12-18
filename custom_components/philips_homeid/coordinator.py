@@ -1401,15 +1401,17 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
                 if raw_unit is not None and self._fusion_control_has_temp_unit():
                     props["temp_unit"] = raw_unit
                 # Pre-cooking: include setting status so device accepts values.
-                # Mid-cooking: send without status (APK behavior). A Venus
-                # takes the values alone either way, as the local path sends
-                # them, rather than being asked for precook again.
+                # Cooking or paused: send without status, as the app does
+                # (CookingSettingsUpdateRequest); a setting status would send
+                # a paused cook back to its setting step. A Venus takes the
+                # values alone either way, as the local path sends them,
+                # rather than being asked for precook again.
                 status = self._fusion_setting_status
                 venus = status == AIRFRYER_STATUS_PRECOOK
                 if self.is_airfryer_cooking():
                     if venus:
                         return await self._fusion_venus_update_mid_cook(props)
-                elif not venus:
+                elif not venus and not self._is_airfryer_paused():
                     props["status"] = status
                 return await self._mqtt_command("control", props)
             return True

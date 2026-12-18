@@ -83,6 +83,10 @@ class _Fryer:
         self.sent.append((port, props))
         return True
 
+    async def _fusion_airfryer_set_status(self, status):
+        # A plain write, for a start that writes its status through this.
+        return await self._mqtt_command("control", {"status": status})
+
 
 @pytest.mark.asyncio
 async def test_start_is_refused_with_the_drawer_open():

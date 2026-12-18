@@ -202,6 +202,9 @@
       "airfryer_time_remaining": {
         "name": "Resterende tijd"
       },
+      "airfryer_finish_time": {
+        "name": "Eindtijd"
+      },
       "airfryer_preset": {
         "name": "Programma"
       },
@@ -993,9 +996,56 @@
           "description": "De schakelaar van de te verwijderen maaltijd."
         }
       }
+    },
+    "start_cooking": {
+      "name": "Bereiding starten",
+      "description": "Stelt temperatuur en tijd in op een niet-actieve airfryer en start de bereiding.",
+      "fields": {
+        "device_id": {
+          "name": "Apparaat",
+          "description": "De airfryer."
+        },
+        "temperature": {
+          "name": "Temperatuur",
+          "description": "Bereidingstemperatuur, in de eenheid die de airfryer toont."
+        },
+        "duration": {
+          "name": "Duur",
+          "description": "Hoe lang er bereid wordt."
+        }
+      }
+    },
+    "add_cooking_time": {
+      "name": "Bereidingstijd toevoegen",
+      "description": "Verlengt de lopende bereiding, of verkort die met een negatieve duur.",
+      "fields": {
+        "device_id": {
+          "name": "Apparaat",
+          "description": "De airfryer."
+        },
+        "duration": {
+          "name": "Duur",
+          "description": "Toe te voegen tijd; negatief om tijd af te halen."
+        }
+      }
     }
   },
   "exceptions": {
+    "not_airfryer": {
+      "message": "{device} is geen Philips HomeID-airfryer."
+    },
+    "airfryer_command_failed": {
+      "message": "De airfryer heeft de opdracht niet geaccepteerd. Controleer of hij aan staat en verbonden is en probeer het opnieuw."
+    },
+    "airfryer_already_cooking": {
+      "message": "De airfryer is al bezig. Stop eerst de bereiding."
+    },
+    "airfryer_not_cooking": {
+      "message": "De airfryer is niet bezig."
+    },
+    "airfryer_time_too_short": {
+      "message": "Er zou minder dan een minuut bereidingstijd overblijven."
+    },
     "device_not_found": {
       "message": "Apparaat {device_id} is niet gevonden."
     },

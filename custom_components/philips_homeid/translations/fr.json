@@ -202,6 +202,9 @@
       "airfryer_time_remaining": {
         "name": "Temps restant"
       },
+      "airfryer_finish_time": {
+        "name": "Heure de fin"
+      },
       "airfryer_preset": {
         "name": "Programme"
       },
@@ -993,9 +996,56 @@
           "description": "L'interrupteur du repas à retirer."
         }
       }
+    },
+    "start_cooking": {
+      "name": "Lancer la cuisson",
+      "description": "Règle la température et la durée d'un airfryer à l'arrêt et lance la cuisson.",
+      "fields": {
+        "device_id": {
+          "name": "Appareil",
+          "description": "L'airfryer."
+        },
+        "temperature": {
+          "name": "Température",
+          "description": "Température de cuisson, dans l'unité affichée par l'airfryer."
+        },
+        "duration": {
+          "name": "Durée",
+          "description": "Durée de cuisson."
+        }
+      }
+    },
+    "add_cooking_time": {
+      "name": "Ajouter du temps de cuisson",
+      "description": "Prolonge la cuisson en cours, ou la raccourcit avec une durée négative.",
+      "fields": {
+        "device_id": {
+          "name": "Appareil",
+          "description": "L'airfryer."
+        },
+        "duration": {
+          "name": "Durée",
+          "description": "Temps à ajouter ; négatif pour en retirer."
+        }
+      }
     }
   },
   "exceptions": {
+    "not_airfryer": {
+      "message": "{device} n'est pas un airfryer Philips HomeID."
+    },
+    "airfryer_command_failed": {
+      "message": "L'airfryer n'a pas accepté la commande. Vérifiez qu'il est allumé et connecté, puis réessayez."
+    },
+    "airfryer_already_cooking": {
+      "message": "L'airfryer cuit déjà. Arrêtez d'abord la cuisson."
+    },
+    "airfryer_not_cooking": {
+      "message": "L'airfryer ne cuit pas."
+    },
+    "airfryer_time_too_short": {
+      "message": "Il resterait moins d'une minute de cuisson."
+    },
     "device_not_found": {
       "message": "L'appareil {device_id} n'a pas été trouvé."
     },

@@ -31,13 +31,15 @@ import logging
 import secrets
 import time
 from collections.abc import Callable, Coroutine
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import (
@@ -99,6 +101,10 @@ _LOGGER = logging.getLogger(__name__)
 # ten second status waits that follow a write.
 _WRITE_REPLY_TIMEOUT = 5.0
 
+# The finish time only moves when the countdown drifts from it by this much,
+# so the timestamp does not change with every second the device reports.
+_FINISH_TIME_TOLERANCE = timedelta(seconds=30)
+
 
 class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
     """Coordinator for Philips HomeID devices using local API."""
@@ -139,6 +145,7 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         # can refresh the state without carrying a new cur_time.
         self._countdown_baseline: float = 0.0
         self._countdown_value: Any = None
+        self._finish_time: datetime | None = None
         self._seen_properties: set[str] = set()  # Track all properties ever seen
         self._new_properties_callbacks: list[
             Callable[[list[tuple[str, str | None]]], None]
@@ -279,6 +286,23 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         if cur_time != self._countdown_value:
             self._countdown_value = cur_time
             self._countdown_baseline = time.monotonic()
+            self._update_finish_time(cur_time)
+
+    def _update_finish_time(self, cur_time: Any) -> None:
+        """Move the finish time when the countdown has drifted away from it."""
+        try:
+            remaining = int(cur_time)
+        except (TypeError, ValueError):
+            self._finish_time = None
+            return
+        estimate = (dt_util.utcnow() + timedelta(seconds=remaining)).replace(
+            microsecond=0
+        )
+        if (
+            self._finish_time is None
+            or abs(estimate - self._finish_time) >= _FINISH_TIME_TOLERANCE
+        ):
+            self._finish_time = estimate
 
     def _maybe_refresh_mqtt_token(self) -> None:
         """Refresh the MQTT token from the push path if it is near expiry.
@@ -629,6 +653,58 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         if result:
             await self.async_request_refresh()
         return result
+
+    async def async_airfryer_cook(self, temp: int, time_seconds: int) -> bool:
+        """Set a temperature and time and start cooking, in one step.
+
+        Only from an idle appliance: setting values mid-cook would switch a
+        running cook back to its setting step.
+        """
+        if self._get_airfryer_status() in (
+            AIRFRYER_STATUS_COOKING,
+            AIRFRYER_STATUS_PAUSED,
+        ):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="airfryer_already_cooking"
+            )
+        if not await self.async_airfryer_set_settings(
+            temp=temp, time_seconds=time_seconds
+        ):
+            return False
+        if self._is_fusion:
+            # As keep warm does, start once the appliance shows the settings.
+            if not await self._wait_for_status(self._fusion_setting_status):
+                return False
+        else:
+            # The local start sends the temperature and time it last read.
+            await self.async_refresh()
+        return await self.async_airfryer_start()
+
+    async def async_airfryer_add_time(self, seconds: int) -> bool:
+        """Lengthen the running cook by seconds, or shorten it when negative.
+
+        Writes the new total time, as the time setting does mid-cook.
+        """
+        airfryer = self._state.properties.get("airfryer") if self._state else None
+        if not isinstance(airfryer, dict) or self._get_airfryer_status() not in (
+            AIRFRYER_STATUS_COOKING,
+            AIRFRYER_STATUS_PAUSED,
+        ):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="airfryer_not_cooking"
+            )
+        try:
+            total = int(airfryer["time"]) + seconds
+            remaining = int(airfryer["cur_time"]) + seconds
+        except (KeyError, TypeError, ValueError):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="airfryer_not_cooking"
+            ) from None
+        if remaining < 60:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="airfryer_time_too_short"
+            )
+        return await self.async_airfryer_update_settings(time_seconds=total)
 
     @property
     def autocook_selected_uuid(self) -> str:
@@ -2118,6 +2194,17 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             # proactive token refresh, so entities do not flap during one.
             return self.mqtt_client.connected
         return True
+
+    @property
+    def airfryer_finish_time(self) -> datetime | None:
+        """Return when the running cook should end, None when none runs.
+
+        A paused cook has no finish time; the countdown moves it again on
+        resume.
+        """
+        if not self.is_airfryer_cooking():
+            return None
+        return self._finish_time
 
     @property
     def countdown_baseline(self) -> float:

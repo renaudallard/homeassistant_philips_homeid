@@ -202,6 +202,9 @@
       "airfryer_time_remaining": {
         "name": "Verbleibende Zeit"
       },
+      "airfryer_finish_time": {
+        "name": "Endzeit"
+      },
       "airfryer_preset": {
         "name": "Programm"
       },
@@ -993,9 +996,56 @@
           "description": "Der Schalter der zu entfernenden Mahlzeit."
         }
       }
+    },
+    "start_cooking": {
+      "name": "Garen starten",
+      "description": "Stellt Temperatur und Zeit an einer ruhenden Heißluftfritteuse ein und startet das Garen.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Die Heißluftfritteuse."
+        },
+        "temperature": {
+          "name": "Temperatur",
+          "description": "Gartemperatur in der Einheit, die die Heißluftfritteuse anzeigt."
+        },
+        "duration": {
+          "name": "Dauer",
+          "description": "Wie lange gegart wird."
+        }
+      }
+    },
+    "add_cooking_time": {
+      "name": "Garzeit hinzufügen",
+      "description": "Verlängert den laufenden Garvorgang oder verkürzt ihn mit einer negativen Dauer.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Die Heißluftfritteuse."
+        },
+        "duration": {
+          "name": "Dauer",
+          "description": "Hinzuzufügende Zeit; negativ, um Zeit abzuziehen."
+        }
+      }
     }
   },
   "exceptions": {
+    "not_airfryer": {
+      "message": "{device} ist keine Philips HomeID Heißluftfritteuse."
+    },
+    "airfryer_command_failed": {
+      "message": "Die Heißluftfritteuse hat den Befehl nicht angenommen. Prüfe, ob sie eingeschaltet und verbunden ist, und versuche es erneut."
+    },
+    "airfryer_already_cooking": {
+      "message": "Die Heißluftfritteuse gart bereits. Beende zuerst den Garvorgang."
+    },
+    "airfryer_not_cooking": {
+      "message": "Die Heißluftfritteuse gart gerade nicht."
+    },
+    "airfryer_time_too_short": {
+      "message": "Es bliebe weniger als eine Minute Garzeit übrig."
+    },
     "device_not_found": {
       "message": "Das Gerät {device_id} wurde nicht gefunden."
     },

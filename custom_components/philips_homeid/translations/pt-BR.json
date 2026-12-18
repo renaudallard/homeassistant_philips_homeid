@@ -214,6 +214,9 @@
       "airfryer_time_remaining": {
         "name": "Tempo restante"
       },
+      "airfryer_finish_time": {
+        "name": "Horário de término"
+      },
       "airfryer_preset": {
         "name": "Preset"
       },
@@ -993,9 +996,56 @@
           "description": "O interruptor da refeição a remover."
         }
       }
+    },
+    "start_cooking": {
+      "name": "Iniciar preparo",
+      "description": "Define a temperatura e o tempo de uma airfryer parada e inicia o preparo.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "A airfryer."
+        },
+        "temperature": {
+          "name": "Temperatura",
+          "description": "Temperatura de preparo, na unidade que a airfryer mostra."
+        },
+        "duration": {
+          "name": "Duração",
+          "description": "Por quanto tempo preparar."
+        }
+      }
+    },
+    "add_cooking_time": {
+      "name": "Adicionar tempo de preparo",
+      "description": "Prolonga o preparo em andamento, ou o encurta com uma duração negativa.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "A airfryer."
+        },
+        "duration": {
+          "name": "Duração",
+          "description": "Tempo a adicionar; negativo para tirar tempo."
+        }
+      }
     }
   },
   "exceptions": {
+    "not_airfryer": {
+      "message": "{device} não é uma airfryer Philips HomeID."
+    },
+    "airfryer_command_failed": {
+      "message": "A airfryer não aceitou o comando. Verifique se ela está ligada e conectada e tente novamente."
+    },
+    "airfryer_already_cooking": {
+      "message": "A airfryer já está preparando. Pare o preparo primeiro."
+    },
+    "airfryer_not_cooking": {
+      "message": "A airfryer não está preparando nada."
+    },
+    "airfryer_time_too_short": {
+      "message": "Restaria menos de um minuto de preparo."
+    },
     "device_not_found": {
       "message": "O dispositivo {device_id} não foi encontrado."
     },

@@ -214,6 +214,9 @@
       "airfryer_time_remaining": {
         "name": "Pozostały czas"
       },
+      "airfryer_finish_time": {
+        "name": "Godzina zakończenia"
+      },
       "airfryer_preset": {
         "name": "Preset"
       },
@@ -993,9 +996,56 @@
           "description": "Przełącznik posiłku do usunięcia."
         }
       }
+    },
+    "start_cooking": {
+      "name": "Rozpocznij gotowanie",
+      "description": "Ustawia temperaturę i czas w bezczynnej frytkownicy beztłuszczowej i rozpoczyna gotowanie.",
+      "fields": {
+        "device_id": {
+          "name": "Urządzenie",
+          "description": "Frytkownica beztłuszczowa."
+        },
+        "temperature": {
+          "name": "Temperatura",
+          "description": "Temperatura gotowania w jednostce wyświetlanej przez frytkownicę."
+        },
+        "duration": {
+          "name": "Czas",
+          "description": "Jak długo gotować."
+        }
+      }
+    },
+    "add_cooking_time": {
+      "name": "Dodaj czas gotowania",
+      "description": "Wydłuża trwające gotowanie lub skraca je ujemnym czasem.",
+      "fields": {
+        "device_id": {
+          "name": "Urządzenie",
+          "description": "Frytkownica beztłuszczowa."
+        },
+        "duration": {
+          "name": "Czas",
+          "description": "Czas do dodania; ujemny, aby go odjąć."
+        }
+      }
     }
   },
   "exceptions": {
+    "not_airfryer": {
+      "message": "{device} nie jest frytkownicą beztłuszczową Philips HomeID."
+    },
+    "airfryer_command_failed": {
+      "message": "Frytkownica nie przyjęła polecenia. Sprawdź, czy jest włączona i połączona, a następnie spróbuj ponownie."
+    },
+    "airfryer_already_cooking": {
+      "message": "Frytkownica już gotuje. Najpierw zatrzymaj gotowanie."
+    },
+    "airfryer_not_cooking": {
+      "message": "Frytkownica nie gotuje."
+    },
+    "airfryer_time_too_short": {
+      "message": "Zostałoby mniej niż minuta gotowania."
+    },
     "device_not_found": {
       "message": "Nie znaleziono urządzenia {device_id}."
     },

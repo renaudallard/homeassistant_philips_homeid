@@ -214,6 +214,9 @@
       "airfryer_time_remaining": {
         "name": "Tempo restante"
       },
+      "airfryer_finish_time": {
+        "name": "Hora de fim"
+      },
       "airfryer_preset": {
         "name": "Preset"
       },
@@ -993,9 +996,56 @@
           "description": "O interruptor da refeição a remover."
         }
       }
+    },
+    "start_cooking": {
+      "name": "Iniciar confeção",
+      "description": "Define a temperatura e o tempo de uma airfryer parada e inicia a confeção.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "A airfryer."
+        },
+        "temperature": {
+          "name": "Temperatura",
+          "description": "Temperatura de confeção, na unidade que a airfryer mostra."
+        },
+        "duration": {
+          "name": "Duração",
+          "description": "Durante quanto tempo cozinhar."
+        }
+      }
+    },
+    "add_cooking_time": {
+      "name": "Adicionar tempo de confeção",
+      "description": "Prolonga a confeção em curso, ou encurta-a com uma duração negativa.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "A airfryer."
+        },
+        "duration": {
+          "name": "Duração",
+          "description": "Tempo a adicionar; negativo para retirar tempo."
+        }
+      }
     }
   },
   "exceptions": {
+    "not_airfryer": {
+      "message": "{device} não é uma airfryer Philips HomeID."
+    },
+    "airfryer_command_failed": {
+      "message": "A airfryer não aceitou o comando. Verifique se está ligada e ligada à rede e tente novamente."
+    },
+    "airfryer_already_cooking": {
+      "message": "A airfryer já está a cozinhar. Pare primeiro a confeção."
+    },
+    "airfryer_not_cooking": {
+      "message": "A airfryer não está a cozinhar."
+    },
+    "airfryer_time_too_short": {
+      "message": "Ficaria menos de um minuto de confeção."
+    },
     "device_not_found": {
       "message": "O dispositivo {device_id} não foi encontrado."
     },

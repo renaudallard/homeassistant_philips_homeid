@@ -26,6 +26,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import voluptuous as vol
@@ -41,6 +43,8 @@ if TYPE_CHECKING:
     from .coordinator import PhilipsHomeIDCoordinator
 
 SERVICE_BREW_CUSTOM = "brew_custom"
+SERVICE_START_COOKING = "start_cooking"
+SERVICE_ADD_COOKING_TIME = "add_cooking_time"
 
 ATTR_DEVICE_ID = "device_id"
 ATTR_DRINK = "drink"
@@ -52,6 +56,7 @@ ATTR_TEMPERATURE = "temperature"
 ATTR_SHOT = "shot"
 ATTR_PRE_GROUND = "pre_ground"
 ATTR_PROFILE = "profile"
+ATTR_DURATION = "duration"
 
 _VOLUME = vol.All(vol.Coerce(int), vol.Range(min=1, max=1000))
 
@@ -71,8 +76,42 @@ BREW_CUSTOM_SCHEMA = vol.Schema(
 )
 
 
-def _rita_coordinator(hass: HomeAssistant, device_id: str) -> PhilipsHomeIDCoordinator:
-    """Return the coordinator of a Rita espresso machine by device id."""
+START_COOKING_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_DEVICE_ID): cv.string,
+        # In the unit the appliance shows; it checks its own range.
+        vol.Required(ATTR_TEMPERATURE): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=500)
+        ),
+        vol.Required(ATTR_DURATION): vol.All(
+            cv.time_period,
+            vol.Range(min=timedelta(minutes=1), max=timedelta(hours=24)),
+        ),
+    }
+)
+
+ADD_COOKING_TIME_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_DEVICE_ID): cv.string,
+        # Negative shortens the cook.
+        vol.Required(ATTR_DURATION): vol.All(
+            cv.time_period,
+            vol.Range(min=timedelta(hours=-24), max=timedelta(hours=24)),
+        ),
+    }
+)
+
+
+def _device_coordinator(
+    hass: HomeAssistant,
+    device_id: str,
+    accept: Callable[[PhilipsHomeIDCoordinator, str], bool],
+    error_key: str,
+) -> PhilipsHomeIDCoordinator:
+    """Return the coordinator of a device that accept takes, by device id.
+
+    accept gets the coordinator and its device type.
+    """
     from .coordinator import PhilipsHomeIDCoordinator
     from .sensor import get_device_type
 
@@ -90,12 +129,58 @@ def _rita_coordinator(hass: HomeAssistant, device_id: str) -> PhilipsHomeIDCoord
         if not isinstance(coordinator, PhilipsHomeIDCoordinator):
             continue
         model = coordinator.device_info.model_name or ""
-        if get_device_type(model) == "espresso" and coordinator.mqtt_client is not None:
+        if accept(coordinator, get_device_type(model)):
             return coordinator
     raise ServiceValidationError(
         translation_domain=DOMAIN,
-        translation_key="not_rita_machine",
+        translation_key=error_key,
         translation_placeholders={"device": device.name_by_user or device.name or ""},
+    )
+
+
+def _airfryer_coordinator(
+    hass: HomeAssistant, device_id: str
+) -> PhilipsHomeIDCoordinator:
+    """Return the coordinator of an airfryer by device id."""
+    return _device_coordinator(
+        hass,
+        device_id,
+        lambda _, device_type: device_type in ("airfryer", "multicooker"),
+        "not_airfryer",
+    )
+
+
+def _command_failed() -> HomeAssistantError:
+    return HomeAssistantError(
+        translation_domain=DOMAIN, translation_key="airfryer_command_failed"
+    )
+
+
+async def _async_start_cooking(call: ServiceCall) -> None:
+    """Start an airfryer cook at a temperature for a duration."""
+    coordinator = _airfryer_coordinator(call.hass, call.data[ATTR_DEVICE_ID])
+    seconds = int(call.data[ATTR_DURATION].total_seconds())
+    if not await coordinator.async_airfryer_cook(call.data[ATTR_TEMPERATURE], seconds):
+        raise _command_failed()
+
+
+async def _async_add_cooking_time(call: ServiceCall) -> None:
+    """Lengthen or shorten the running airfryer cook."""
+    coordinator = _airfryer_coordinator(call.hass, call.data[ATTR_DEVICE_ID])
+    seconds = int(call.data[ATTR_DURATION].total_seconds())
+    if not await coordinator.async_airfryer_add_time(seconds):
+        raise _command_failed()
+
+
+def _rita_coordinator(hass: HomeAssistant, device_id: str) -> PhilipsHomeIDCoordinator:
+    """Return the coordinator of a Rita espresso machine by device id."""
+    return _device_coordinator(
+        hass,
+        device_id,
+        lambda coordinator, device_type: (
+            device_type == "espresso" and coordinator.mqtt_client is not None
+        ),
+        "not_rita_machine",
     )
 
 
@@ -164,4 +249,16 @@ def async_setup_services(hass: HomeAssistant) -> None:
         return
     hass.services.async_register(
         DOMAIN, SERVICE_BREW_CUSTOM, _async_brew_custom, schema=BREW_CUSTOM_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_START_COOKING,
+        _async_start_cooking,
+        schema=START_COOKING_SCHEMA,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_ADD_COOKING_TIME,
+        _async_add_cooking_time,
+        schema=ADD_COOKING_TIME_SCHEMA,
     )

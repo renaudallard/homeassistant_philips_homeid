@@ -29,17 +29,19 @@ class _Services:
 
 @pytest.mark.asyncio
 async def test_setup_registers_every_action():
-    """brew_custom and the meal actions, each once, and nothing else."""
+    """The brew, meal and cooking actions, each once, and nothing else."""
     hass = MagicMock()
     hass.services = _Services()
 
     assert await async_setup(hass, {})
 
     assert sorted(hass.services.registered) == [
+        (DOMAIN, "add_cooking_time"),
         (DOMAIN, "add_feeder_meal"),
         (DOMAIN, "brew_custom"),
         (DOMAIN, "delete_feeder_meal"),
         (DOMAIN, "edit_feeder_meal"),
+        (DOMAIN, "start_cooking"),
     ]
 
 

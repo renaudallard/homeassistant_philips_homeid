@@ -4,7 +4,6 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
-import voluptuous as vol
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.util import dt as dt_util
 
@@ -277,7 +276,7 @@ def test_start_cooking_takes_one_minute_to_ten_hours(duration):
 
 @pytest.mark.parametrize("duration", ["00:00:30", "10:00:01", "25:00:00", "-00:05:00"])
 def test_start_cooking_refuses_an_unusable_duration(duration):
-    with pytest.raises(vol.Invalid):
+    with pytest.raises(services.vol.Invalid):
         services.START_COOKING_SCHEMA(
             {"device_id": "x", "temperature": 180, "duration": duration}
         )
@@ -285,7 +284,7 @@ def test_start_cooking_refuses_an_unusable_duration(duration):
 
 @pytest.mark.parametrize("duration", ["10:00:01", "-10:00:01"])
 def test_add_cooking_time_refuses_more_than_ten_hours(duration):
-    with pytest.raises(vol.Invalid):
+    with pytest.raises(services.vol.Invalid):
         services.ADD_COOKING_TIME_SCHEMA({"device_id": "x", "duration": duration})
 
 

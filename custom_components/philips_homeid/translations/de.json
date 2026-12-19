@@ -1034,9 +1034,6 @@
     "not_airfryer": {
       "message": "{device} ist keine Philips HomeID Heißluftfritteuse."
     },
-    "airfryer_command_failed": {
-      "message": "Die Heißluftfritteuse hat den Befehl nicht angenommen. Prüfe, ob sie eingeschaltet und verbunden ist, und versuche es erneut."
-    },
     "airfryer_already_cooking": {
       "message": "Die Heißluftfritteuse gart bereits. Beende zuerst den Garvorgang."
     },

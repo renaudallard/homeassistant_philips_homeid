@@ -1034,9 +1034,6 @@
     "not_airfryer": {
       "message": "{device} är ingen Philips HomeID-airfryer."
     },
-    "airfryer_command_failed": {
-      "message": "Airfryern tog inte emot kommandot. Kontrollera att den är på och ansluten och försök igen."
-    },
     "airfryer_already_cooking": {
       "message": "Airfryern tillagar redan. Stoppa tillagningen först."
     },

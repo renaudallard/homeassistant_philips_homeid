@@ -1034,9 +1034,6 @@
     "not_airfryer": {
       "message": "{device} no es una freidora de aire Philips HomeID."
     },
-    "airfryer_command_failed": {
-      "message": "La freidora de aire no aceptó el comando. Comprueba que esté encendida y conectada e inténtalo de nuevo."
-    },
     "airfryer_already_cooking": {
       "message": "La freidora de aire ya está cocinando. Detén primero la cocción."
     },

@@ -152,7 +152,7 @@ def _airfryer_coordinator(
 
 def _command_failed() -> HomeAssistantError:
     return HomeAssistantError(
-        translation_domain=DOMAIN, translation_key="airfryer_command_failed"
+        translation_domain=DOMAIN, translation_key="command_failed"
     )
 
 

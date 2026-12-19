@@ -1034,9 +1034,6 @@
     "not_airfryer": {
       "message": "{device} 不是 Philips HomeID 空气炸锅。"
     },
-    "airfryer_command_failed": {
-      "message": "空气炸锅未接受该命令。请确认它已开启并已连接，然后重试。"
-    },
     "airfryer_already_cooking": {
       "message": "空气炸锅已在烹饪。请先停止烹饪。"
     },

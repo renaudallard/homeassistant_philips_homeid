@@ -1034,9 +1034,6 @@
     "not_airfryer": {
       "message": "{device} non è una friggitrice ad aria Philips HomeID."
     },
-    "airfryer_command_failed": {
-      "message": "La friggitrice ad aria non ha accettato il comando. Verifica che sia accesa e connessa, poi riprova."
-    },
     "airfryer_already_cooking": {
       "message": "La friggitrice ad aria sta già cuocendo. Interrompi prima la cottura."
     },

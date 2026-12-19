@@ -259,4 +259,4 @@ async def test_an_action_the_airfryer_did_not_take_raises(monkeypatch, action, d
     with pytest.raises(HomeAssistantError) as err:
         await getattr(services, action)(_call(**data))
 
-    assert err.value.translation_key == "airfryer_command_failed"
+    assert err.value.translation_key == "command_failed"

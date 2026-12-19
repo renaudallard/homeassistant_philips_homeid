@@ -1034,9 +1034,6 @@
     "not_airfryer": {
       "message": "{device} n'est pas un airfryer Philips HomeID."
     },
-    "airfryer_command_failed": {
-      "message": "L'airfryer n'a pas accepté la commande. Vérifiez qu'il est allumé et connecté, puis réessayez."
-    },
     "airfryer_already_cooking": {
       "message": "L'airfryer cuit déjà. Arrêtez d'abord la cuisson."
     },

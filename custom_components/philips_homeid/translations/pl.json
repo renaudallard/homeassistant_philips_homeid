@@ -1034,9 +1034,6 @@
     "not_airfryer": {
       "message": "{device} nie jest frytkownicą beztłuszczową Philips HomeID."
     },
-    "airfryer_command_failed": {
-      "message": "Frytkownica nie przyjęła polecenia. Sprawdź, czy jest włączona i połączona, a następnie spróbuj ponownie."
-    },
     "airfryer_already_cooking": {
       "message": "Frytkownica już gotuje. Najpierw zatrzymaj gotowanie."
     },

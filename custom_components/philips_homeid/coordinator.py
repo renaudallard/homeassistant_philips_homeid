@@ -2305,6 +2305,9 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
                         self.mqtt_client.refresh_port_data
                     )
             await asyncio.sleep(0.3)
+        # A push can land during the last sleep or read.
+        if self._get_airfryer_status() in targets:
+            return True
         _LOGGER.warning(
             "Timeout waiting for airfryer status %s, it reports %s",
             " or ".join(targets),

@@ -1,5 +1,7 @@
 """Tests for confirming a FUSION airfryer start, pause and stop."""
 
+import asyncio
+
 import pytest
 
 from custom_components.philips_homeid import coordinator as coordinator_module
@@ -163,3 +165,18 @@ async def test_other_waits_do_not_read_the_ports():
 
     assert await fryer._wait_for_status("idle", timeout=0.5) is False
     assert fryer.mqtt_client.reads == 0
+
+
+@pytest.mark.asyncio
+async def test_a_status_reported_as_the_wait_runs_out_counts():
+    """The push can land during the last sleep, after the last check."""
+    loop = asyncio.get_running_loop()
+    fryer = _Fryer("setting")
+    flip_at = loop.time() + 0.5
+
+    def status():
+        return "cooking" if loop.time() >= flip_at else "setting"
+
+    fryer._get_airfryer_status = status
+
+    assert await fryer._wait_for_status("cooking", timeout=0.5) is True

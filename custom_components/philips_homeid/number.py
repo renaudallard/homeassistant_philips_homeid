@@ -42,7 +42,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CONF_IS_FEEDER, DOMAIN
+from .const import (
+    AIRFRYER_TEMP_MAX_C,
+    AIRFRYER_TEMP_MIN_C,
+    CONF_IS_FEEDER,
+    DOMAIN,
+)
 from .coordinator import PhilipsHomeIDCoordinator
 from .entity import PhilipsHomeIDEntity
 from .sensor import get_device_type
@@ -73,8 +78,8 @@ AIRFRYER_NUMBERS: tuple[PhilipsHomeIDNumberEntityDescription, ...] = (
         translation_key="airfryer_set_temperature",
         property_key="temp",
         nested_key="airfryer",
-        native_min_value=40,
-        native_max_value=200,
+        native_min_value=AIRFRYER_TEMP_MIN_C,
+        native_max_value=AIRFRYER_TEMP_MAX_C,
         native_step=5,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         device_temp_unit=True,

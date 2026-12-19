@@ -1075,6 +1075,12 @@
     },
     "command_failed": {
       "message": "命令未成功执行。"
+    },
+    "airfryer_temperature_out_of_range": {
+      "message": "温度必须在 {min} 到 {max} {unit} 之间。"
+    },
+    "airfryer_time_too_long": {
+      "message": "该烹饪任务的总时长最多为{max}小时。"
     }
   }
 }

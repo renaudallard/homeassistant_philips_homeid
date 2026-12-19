@@ -1075,6 +1075,12 @@
     },
     "command_failed": {
       "message": "De opdracht is niet uitgevoerd."
+    },
+    "airfryer_temperature_out_of_range": {
+      "message": "De temperatuur moet tussen {min} en {max} {unit} liggen."
+    },
+    "airfryer_time_too_long": {
+      "message": "Het kookprogramma mag in totaal maximaal {max} uur duren."
     }
   }
 }

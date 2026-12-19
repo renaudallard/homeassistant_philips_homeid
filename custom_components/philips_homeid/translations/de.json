@@ -1075,6 +1075,12 @@
     },
     "command_failed": {
       "message": "Der Befehl wurde nicht ausgeführt."
+    },
+    "airfryer_temperature_out_of_range": {
+      "message": "Die Temperatur muss zwischen {min} und {max} {unit} liegen."
+    },
+    "airfryer_time_too_long": {
+      "message": "Der Garvorgang darf insgesamt höchstens {max} Stunden dauern."
     }
   }
 }

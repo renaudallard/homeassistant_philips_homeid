@@ -110,6 +110,17 @@ CONF_ACTIVE_SCAN_INTERVAL = "active_scan_interval"
 # physical range.
 KEEP_WARM_DEFAULT_TEMP_C = 65
 
+# Airfryer cook temperature bounds, shared by the Set Temperature number and the
+# start_cooking action. Written in Celsius and converted when the appliance
+# shows Fahrenheit.
+AIRFRYER_TEMP_MIN_C = 40
+AIRFRYER_TEMP_MAX_C = 200
+# Longest cook the start_cooking and add_cooking_time actions take: the most the
+# HomeID app's time settings offer on any model (10 hours, its Cosmos extended
+# and Venus maximum). Many models and cook methods stop sooner in the app, whose
+# SPECTRE maximum is 1 hour; those limits are left to the appliance.
+AIRFRYER_ACTION_TIME_MAX_HOURS = 10
+
 # Default values
 DEFAULT_SCAN_INTERVAL = 60  # 1 minute when idle
 ACTIVE_SCAN_INTERVAL = 10  # 10 seconds when airfryer is cooking

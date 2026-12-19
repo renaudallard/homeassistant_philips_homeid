@@ -37,13 +37,16 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import (
     ACTIVE_SCAN_INTERVAL,
+    AIRFRYER_ACTION_TIME_MAX_HOURS,
+    AIRFRYER_TEMP_MAX_C,
+    AIRFRYER_TEMP_MIN_C,
     CLOUD_FETCH_RETRY_DELAY,
     CONF_ACTIVE_SCAN_INTERVAL,
     CONF_APPLIANCE_ID,
@@ -658,8 +661,21 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         """Set a temperature and time and start cooking, in one step.
 
         Only from an idle appliance: setting values mid-cook would switch a
-        running cook back to its setting step.
+        running cook back to its setting step. The temperature is in the
+        appliance's unit and held to the temperature setting's range.
         """
+        low = self.celsius_bound_in_device_unit(AIRFRYER_TEMP_MIN_C)
+        high = self.celsius_bound_in_device_unit(AIRFRYER_TEMP_MAX_C)
+        if not low <= temp <= high:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="airfryer_temperature_out_of_range",
+                translation_placeholders={
+                    "min": f"{low:g}",
+                    "max": f"{high:g}",
+                    "unit": self.airfryer_temperature_unit(),
+                },
+            )
         if self._get_airfryer_status() in (
             AIRFRYER_STATUS_COOKING,
             AIRFRYER_STATUS_PAUSED,
@@ -703,6 +719,14 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         if remaining < 60:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="airfryer_time_too_short"
+            )
+        # Only lengthening is held to the limit: a keep warm or a cook set in
+        # the app may already run longer, and taking time off stays possible.
+        if seconds > 0 and total > AIRFRYER_ACTION_TIME_MAX_HOURS * 3600:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="airfryer_time_too_long",
+                translation_placeholders={"max": str(AIRFRYER_ACTION_TIME_MAX_HOURS)},
             )
         return await self.async_airfryer_update_settings(time_seconds=total)
 
@@ -2352,6 +2376,20 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         if self._current_raw_temp_unit():
             return str(UnitOfTemperature.FAHRENHEIT)
         return str(UnitOfTemperature.CELSIUS)
+
+    def celsius_bound_in_device_unit(self, value: float) -> float:
+        """Express a Celsius bound in the unit the appliance is using.
+
+        Bounds are written in Celsius because that is how the appliances are
+        specified. A Fahrenheit appliance reports and accepts the same
+        physical range, so the bound is converted rather than reinvented.
+        """
+        unit = self.airfryer_temperature_unit()
+        if unit == UnitOfTemperature.CELSIUS:
+            return value
+        return round(
+            TemperatureConverter.convert(value, UnitOfTemperature.CELSIUS, unit)
+        )
 
     def is_airfryer_cooking(self) -> bool:
         """Check if airfryer is actively cooking (not paused)."""

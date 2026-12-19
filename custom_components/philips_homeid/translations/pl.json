@@ -1075,6 +1075,12 @@
     },
     "command_failed": {
       "message": "Polecenie nie zostało zrealizowane."
+    },
+    "airfryer_temperature_out_of_range": {
+      "message": "Temperatura musi mieścić się w przedziale od {min} do {max} {unit}."
+    },
+    "airfryer_time_too_long": {
+      "message": "Gotowanie może trwać łącznie maksymalnie {max} godzin."
     }
   }
 }

@@ -482,11 +482,12 @@ an air fryer that does not take the settings.
 | Field | Description |
 |---|---|
 | `device_id` | The air fryer |
-| `temperature` | In the unit the air fryer shows; it checks its own range |
-| `duration` | Cook time, 1 minute to 24 hours (the air fryer may allow less) |
+| `temperature` | In the unit the air fryer shows, 40 to 200 °C (104 to 392 °F), as the Set Temperature number allows |
+| `duration` | Cook time, 1 minute to 10 hours, the longest the HomeID app offers on any model; many models and cook methods stop sooner there |
 
 `add_cooking_time` lengthens the running or paused cook by `duration`, or
-shortens it when `duration` is negative. At least a minute must be left.
+shortens it when `duration` is negative. At least a minute must be left, and
+it cannot lengthen a cook past 10 hours in total.
 
 ```yaml
 action: philips_homeid.start_cooking

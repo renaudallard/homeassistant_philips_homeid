@@ -1075,6 +1075,12 @@
     },
     "command_failed": {
       "message": "Kommandot gick inte igenom."
+    },
+    "airfryer_temperature_out_of_range": {
+      "message": "Temperaturen måste ligga mellan {min} och {max} {unit}."
+    },
+    "airfryer_time_too_long": {
+      "message": "Tillagningen får totalt vara högst {max} timmar lång."
     }
   }
 }

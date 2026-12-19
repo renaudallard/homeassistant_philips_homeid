@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 import voluptuous as vol
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.util import dt as dt_util
 
 from custom_components.philips_homeid import services
@@ -21,6 +21,9 @@ class _Fryer:
     _update_finish_time = PhilipsHomeIDCoordinator._update_finish_time
     _get_airfryer_status = PhilipsHomeIDCoordinator._get_airfryer_status
     is_airfryer_cooking = PhilipsHomeIDCoordinator.is_airfryer_cooking
+    celsius_bound_in_device_unit = PhilipsHomeIDCoordinator.celsius_bound_in_device_unit
+    airfryer_temperature_unit = PhilipsHomeIDCoordinator.airfryer_temperature_unit
+    _current_raw_temp_unit = PhilipsHomeIDCoordinator._current_raw_temp_unit
 
     def __init__(self, fusion=True, settings_ok=True, reaches_setting=True, **airfryer):
         self._is_fusion = fusion
@@ -95,6 +98,47 @@ async def test_cook_is_refused_while_a_cook_runs(status):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("airfryer", "temp"),
+    [
+        ({"status": "standby"}, 40),
+        ({"status": "standby"}, 200),
+        # A Fahrenheit appliance takes the same range in its own unit.
+        ({"status": "standby", "temp_unit": True}, 104),
+        ({"status": "standby", "temp_unit": True}, 392),
+    ],
+)
+async def test_cook_takes_the_temperature_setting_range(airfryer, temp):
+    fryer = _Fryer(**airfryer)
+
+    assert await fryer.async_airfryer_cook(temp, 900) is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("airfryer", "temp", "bounds"),
+    [
+        ({"status": "standby"}, 35, ("40", "200", "°C")),
+        ({"status": "standby"}, 205, ("40", "200", "°C")),
+        # 400 is in range for a Fahrenheit appliance only.
+        ({"status": "standby", "temp_unit": False}, 400, ("40", "200", "°C")),
+        ({"status": "standby", "temp_unit": True}, 100, ("104", "392", "°F")),
+        ({"status": "standby", "temp_unit": True}, 400, ("104", "392", "°F")),
+    ],
+)
+async def test_cook_refuses_a_temperature_out_of_range(airfryer, temp, bounds):
+    fryer = _Fryer(**airfryer)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await fryer.async_airfryer_cook(temp, 900)
+
+    assert err.value.translation_key == "airfryer_temperature_out_of_range"
+    placeholders = err.value.translation_placeholders
+    assert (placeholders["min"], placeholders["max"], placeholders["unit"]) == bounds
+    assert fryer.calls == []
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(("seconds", "total"), [(300, 1500), (-300, 900)])
 async def test_add_time_writes_the_new_total(seconds, total):
     fryer = _Fryer(status="cooking", time=1200, cur_time=600)
@@ -137,6 +181,37 @@ async def test_add_time_keeps_at_least_a_minute():
         await fryer.async_airfryer_add_time(-60)
 
     assert err.value.translation_key == "airfryer_time_too_short"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("airfryer", "seconds", "total"),
+    [
+        # A SPECTRE keeps warm as a cook, an hour long by default.
+        ({"time": 3600, "cur_time": 3000}, 600, 4200),
+        ({"time": 35400, "cur_time": 600}, 600, 36000),
+        # A cook already past the limit can still be shortened.
+        ({"time": 39600, "cur_time": 7200}, -600, 39000),
+    ],
+)
+async def test_add_time_goes_up_to_ten_hours(airfryer, seconds, total):
+    fryer = _Fryer(status="cooking", **airfryer)
+
+    assert await fryer.async_airfryer_add_time(seconds) is True
+    assert fryer.calls == [("update", {"time_seconds": total})]
+
+
+@pytest.mark.asyncio
+async def test_add_time_does_not_lengthen_a_cook_past_ten_hours():
+    """The HomeID app's time settings go no further than 10 hours."""
+    fryer = _Fryer(status="cooking", time=35400, cur_time=600)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await fryer.async_airfryer_add_time(601)
+
+    assert err.value.translation_key == "airfryer_time_too_long"
+    assert err.value.translation_placeholders == {"max": "10"}
+    assert fryer.calls == []
 
 
 def test_finish_time_follows_the_countdown():
@@ -193,12 +268,25 @@ def test_start_cooking_takes_a_duration(duration):
     assert data["duration"] == timedelta(minutes=15)
 
 
-@pytest.mark.parametrize("duration", ["00:00:30", "25:00:00", "-00:05:00"])
+@pytest.mark.parametrize("duration", ["00:01:00", "03:00:00", "10:00:00"])
+def test_start_cooking_takes_one_minute_to_ten_hours(duration):
+    services.START_COOKING_SCHEMA(
+        {"device_id": "x", "temperature": 180, "duration": duration}
+    )
+
+
+@pytest.mark.parametrize("duration", ["00:00:30", "10:00:01", "25:00:00", "-00:05:00"])
 def test_start_cooking_refuses_an_unusable_duration(duration):
     with pytest.raises(vol.Invalid):
         services.START_COOKING_SCHEMA(
             {"device_id": "x", "temperature": 180, "duration": duration}
         )
+
+
+@pytest.mark.parametrize("duration", ["10:00:01", "-10:00:01"])
+def test_add_cooking_time_refuses_more_than_ten_hours(duration):
+    with pytest.raises(vol.Invalid):
+        services.ADD_COOKING_TIME_SCHEMA({"device_id": "x", "duration": duration})
 
 
 def test_add_cooking_time_takes_a_negative_duration():

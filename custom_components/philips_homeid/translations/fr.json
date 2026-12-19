@@ -1075,6 +1075,12 @@
     },
     "command_failed": {
       "message": "La commande n'a pas été prise en compte."
+    },
+    "airfryer_temperature_out_of_range": {
+      "message": "La température doit être comprise entre {min} et {max} {unit}."
+    },
+    "airfryer_time_too_long": {
+      "message": "La durée totale de la cuisson ne peut pas dépasser {max} heures."
     }
   }
 }

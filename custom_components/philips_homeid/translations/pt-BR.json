@@ -1075,6 +1075,12 @@
     },
     "command_failed": {
       "message": "O comando não foi executado."
+    },
+    "airfryer_temperature_out_of_range": {
+      "message": "A temperatura precisa estar entre {min} e {max} {unit}."
+    },
+    "airfryer_time_too_long": {
+      "message": "O cozimento pode durar, no máximo, {max} horas no total."
     }
   }
 }

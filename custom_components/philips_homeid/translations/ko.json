@@ -1075,6 +1075,12 @@
     },
     "command_failed": {
       "message": "명령이 처리되지 않았습니다."
+    },
+    "airfryer_temperature_out_of_range": {
+      "message": "온도는 {min}~{max} {unit} 범위여야 합니다."
+    },
+    "airfryer_time_too_long": {
+      "message": "요리 총 소요 시간은 최대 {max}시간까지 가능합니다."
     }
   }
 }

@@ -36,7 +36,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 
-from .const import DOMAIN
+from .const import AIRFRYER_ACTION_TIME_MAX_HOURS, DOMAIN
 from .rita_custom_brew import SHOT_MODES, RitaCustomBrewError, build_custom_brew
 
 if TYPE_CHECKING:
@@ -79,13 +79,15 @@ BREW_CUSTOM_SCHEMA = vol.Schema(
 START_COOKING_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_DEVICE_ID): cv.string,
-        # In the unit the appliance shows; it checks its own range.
-        vol.Required(ATTR_TEMPERATURE): vol.All(
-            vol.Coerce(int), vol.Range(min=1, max=500)
-        ),
+        # In the unit the appliance shows, so its range is checked once
+        # that unit is known.
+        vol.Required(ATTR_TEMPERATURE): vol.Coerce(int),
         vol.Required(ATTR_DURATION): vol.All(
             cv.time_period,
-            vol.Range(min=timedelta(minutes=1), max=timedelta(hours=24)),
+            vol.Range(
+                min=timedelta(minutes=1),
+                max=timedelta(hours=AIRFRYER_ACTION_TIME_MAX_HOURS),
+            ),
         ),
     }
 )
@@ -93,10 +95,14 @@ START_COOKING_SCHEMA = vol.Schema(
 ADD_COOKING_TIME_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_DEVICE_ID): cv.string,
-        # Negative shortens the cook.
+        # Negative shortens the cook. The new total is checked once the
+        # running cook's time is known.
         vol.Required(ATTR_DURATION): vol.All(
             cv.time_period,
-            vol.Range(min=timedelta(hours=-24), max=timedelta(hours=24)),
+            vol.Range(
+                min=timedelta(hours=-AIRFRYER_ACTION_TIME_MAX_HOURS),
+                max=timedelta(hours=AIRFRYER_ACTION_TIME_MAX_HOURS),
+            ),
         ),
     }
 )

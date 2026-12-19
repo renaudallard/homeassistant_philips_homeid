@@ -179,8 +179,8 @@ start_cooking:
       selector:
         number:
           min: 40
-          max: 400
-          step: 5
+          max: 392
+          step: 1
           mode: box
     duration:
       required: true

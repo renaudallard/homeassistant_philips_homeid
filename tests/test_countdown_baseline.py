@@ -9,10 +9,12 @@ class _Stub:
     """Minimal stand-in exercising the real baseline logic."""
 
     _update_countdown_baseline = PhilipsHomeIDCoordinator._update_countdown_baseline
+    _update_finish_time = PhilipsHomeIDCoordinator._update_finish_time
 
     def __init__(self):
         self._countdown_baseline = 0.0
         self._countdown_value = None
+        self._finish_time = None
 
 
 def _state(**airfryer):

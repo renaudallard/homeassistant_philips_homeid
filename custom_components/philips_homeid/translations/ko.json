@@ -214,6 +214,9 @@
       "airfryer_time_remaining": {
         "name": "남은 시간"
       },
+      "airfryer_finish_time": {
+        "name": "종료 시각"
+      },
       "airfryer_preset": {
         "name": "프리셋"
       },
@@ -993,9 +996,56 @@
           "description": "제거할 식사의 스위치입니다."
         }
       }
+    },
+    "start_cooking": {
+      "name": "조리 시작",
+      "description": "대기 중인 에어프라이어의 온도와 시간을 설정하고 조리를 시작합니다.",
+      "fields": {
+        "device_id": {
+          "name": "기기",
+          "description": "에어프라이어."
+        },
+        "temperature": {
+          "name": "온도",
+          "description": "에어프라이어에 표시되는 단위의 조리 온도."
+        },
+        "duration": {
+          "name": "시간",
+          "description": "조리할 시간."
+        }
+      }
+    },
+    "add_cooking_time": {
+      "name": "조리 시간 추가",
+      "description": "진행 중인 조리 시간을 늘리거나, 음수 시간으로 줄입니다.",
+      "fields": {
+        "device_id": {
+          "name": "기기",
+          "description": "에어프라이어."
+        },
+        "duration": {
+          "name": "시간",
+          "description": "추가할 시간. 음수이면 시간을 줄입니다."
+        }
+      }
     }
   },
   "exceptions": {
+    "not_airfryer": {
+      "message": "{device}은(는) Philips HomeID 에어프라이어가 아닙니다."
+    },
+    "airfryer_command_failed": {
+      "message": "에어프라이어가 명령을 받아들이지 않았습니다. 전원이 켜져 있고 연결되어 있는지 확인한 후 다시 시도하세요."
+    },
+    "airfryer_already_cooking": {
+      "message": "에어프라이어가 이미 조리 중입니다. 먼저 조리를 중지하세요."
+    },
+    "airfryer_not_cooking": {
+      "message": "에어프라이어가 조리 중이 아닙니다."
+    },
+    "airfryer_time_too_short": {
+      "message": "남은 조리 시간이 1분 미만이 됩니다."
+    },
     "device_not_found": {
       "message": "기기 {device_id}를 찾을 수 없습니다."
     },

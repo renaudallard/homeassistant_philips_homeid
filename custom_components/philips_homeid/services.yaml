@@ -165,3 +165,39 @@ delete_feeder_meal:
           filter:
             integration: philips_homeid
             domain: switch
+
+start_cooking:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: philips_homeid
+    temperature:
+      required: true
+      example: 180
+      selector:
+        number:
+          min: 40
+          max: 400
+          step: 5
+          mode: box
+    duration:
+      required: true
+      example: "00:15:00"
+      selector:
+        duration:
+
+add_cooking_time:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: philips_homeid
+    duration:
+      required: true
+      example: "00:05:00"
+      selector:
+        duration:
+          allow_negative: true

@@ -71,7 +71,8 @@ The supported air purifiers (AC0650, AC0651, AC0710, AC0720, AC0721, AC1715) are
 - Filter tracking: remaining and total hours of the filter's clean and replace timers, with buttons to restart either timer after cleaning or replacing the filter
 
 ### Air Fryers
-- Cooking status, temperature (target/current), time remaining
+- Cooking status, temperature (target/current), time remaining, finish time
+- Start a cook at a temperature and time, or add time to a running one, from automations through the `philips_homeid.start_cooking` and `philips_homeid.add_cooking_time` actions (see below)
 - Controls: start, pause, stop, keep warm, temperature, cook time, preheat toggle, and a power switch on cloud relay (FUSION) devices
 - Cooking method select (architecture-specific presets)
 - Custom "My Presets" select (presets created in the Philips HomeID app; cloud login required)
@@ -313,6 +314,7 @@ The integration also has air purifier entities for other property names (PM1.0/P
 | Sensor | Cooking Status | Current cooking state, shown as a label (automations still see the raw value, such as `user_action`) |
 | Sensor | Target / Current Temperature | Temperature readings |
 | Sensor | Total Cook Time / Time Remaining | Timing information |
+| Sensor | Finish Time | When the running cook should end; unknown while nothing cooks or the cook is paused |
 | Sensor | Preset / Recipe | Selected program |
 | Sensor | Preheat Status / Keep Warm | Cooking modes |
 | Sensor | Error Code | Device error status |
@@ -470,6 +472,29 @@ the HomeID app). The action waits a few seconds for the machine's answer and
 fails with the machine's reason if it refuses the drink. If no answer comes in
 time, it reports success and logs a warning. The recipe format is described in
 [docs/RITA_RECIPES.md](docs/RITA_RECIPES.md).
+
+### `philips_homeid.start_cooking` and `philips_homeid.add_cooking_time` (air fryers)
+
+`start_cooking` sets the temperature and time and starts the cook, in one
+step. The air fryer must be idle: a running or paused cook is refused, as is
+an air fryer that does not take the settings.
+
+| Field | Description |
+|---|---|
+| `device_id` | The air fryer |
+| `temperature` | In the unit the air fryer shows; it checks its own range |
+| `duration` | Cook time, 1 minute to 24 hours (the air fryer may allow less) |
+
+`add_cooking_time` lengthens the running or paused cook by `duration`, or
+shortens it when `duration` is negative. At least a minute must be left.
+
+```yaml
+action: philips_homeid.start_cooking
+data:
+  device_id: 0123456789abcdef0123456789abcdef
+  temperature: 180
+  duration: "00:15:00"
+```
 
 ### Feeder meal actions (PAW5320)
 

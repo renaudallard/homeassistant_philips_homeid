@@ -28,10 +28,11 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.components.sensor import (
+    SensorDeviceClass,
     SensorEntity,
 )
 from homeassistant.config_entries import ConfigEntry
@@ -89,7 +90,7 @@ async def async_setup_entry(
             )
             property_to_description[key] = description
 
-    entities: list[PhilipsHomeIDSensor] = []
+    entities: list[SensorEntity] = []
     # Track property keys this platform has created, so dynamic creation dedups
     # per-platform. The coordinator's shared seen-set would let another platform
     # that reads the same property (sensor water_level and binary_sensor
@@ -131,13 +132,21 @@ async def async_setup_entry(
             PhilipsHomeIDSensor(coordinator, description, coordinator.device_id)
         )
 
+    # Derived from the cook countdown, so it follows that sensor.
+    finish_time_key = coordinator.get_property_key("cur_time", "airfryer")
+    wants_finish_time = device_type in ("airfryer", "multicooker")
+    if wants_finish_time and finish_time_key in created_keys:
+        entities.append(
+            PhilipsHomeIDAirfryerFinishTimeSensor(coordinator, coordinator.device_id)
+        )
+
     _LOGGER.debug("Created %d sensors for %s", len(entities), model_name)
     async_add_entities(entities)
 
     # Register callback for dynamic entity creation when new properties appear
     def handle_new_properties(new_properties: list[tuple[str, str | None]]) -> None:
         """Handle newly discovered properties by creating sensors."""
-        new_entities: list[PhilipsHomeIDSensor] = []
+        new_entities: list[SensorEntity] = []
 
         for property_key, nested_key in new_properties:
             key = coordinator.get_property_key(property_key, nested_key)
@@ -154,6 +163,12 @@ async def async_setup_entry(
                 new_entities.append(
                     PhilipsHomeIDSensor(coordinator, description, coordinator.device_id)
                 )
+                if wants_finish_time and key == finish_time_key:
+                    new_entities.append(
+                        PhilipsHomeIDAirfryerFinishTimeSensor(
+                            coordinator, coordinator.device_id
+                        )
+                    )
 
         if new_entities:
             async_add_entities(new_entities)
@@ -270,3 +285,31 @@ class PhilipsHomeIDSensor(PhilipsHomeIDEntity, SensorEntity):
             return False
         desc = self.entity_description
         return self._has_property(desc.property_key, desc.nested_key)
+
+
+class PhilipsHomeIDAirfryerFinishTimeSensor(PhilipsHomeIDEntity, SensorEntity):
+    """When the running airfryer cook should end.
+
+    Unknown while nothing cooks or the cook is paused. It moves only when
+    the countdown drifts from it by 30 seconds or more, so it does not
+    change with every second the appliance reports.
+    """
+
+    _attr_translation_key = "airfryer_finish_time"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_icon = "mdi:timer-check-outline"
+
+    def __init__(self, coordinator: PhilipsHomeIDCoordinator, device_id: str) -> None:
+        """Initialize."""
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{device_id}_airfryer_finish_time"
+
+    @property
+    def native_value(self) -> datetime | None:
+        """Return the finish time."""
+        return self.coordinator.airfryer_finish_time
+
+    @property
+    def available(self) -> bool:
+        """Return if entity is available."""
+        return super().available and self._has_property("cur_time", "airfryer")

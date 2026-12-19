@@ -214,6 +214,9 @@
       "airfryer_time_remaining": {
         "name": "剩余时间"
       },
+      "airfryer_finish_time": {
+        "name": "结束时间"
+      },
       "airfryer_preset": {
         "name": "预设"
       },
@@ -993,9 +996,56 @@
           "description": "要移除的餐次的开关。"
         }
       }
+    },
+    "start_cooking": {
+      "name": "开始烹饪",
+      "description": "为空闲的空气炸锅设置温度和时间并开始烹饪。",
+      "fields": {
+        "device_id": {
+          "name": "设备",
+          "description": "空气炸锅。"
+        },
+        "temperature": {
+          "name": "温度",
+          "description": "烹饪温度，使用空气炸锅显示的单位。"
+        },
+        "duration": {
+          "name": "时长",
+          "description": "烹饪多长时间。"
+        }
+      }
+    },
+    "add_cooking_time": {
+      "name": "增加烹饪时间",
+      "description": "延长正在进行的烹饪，或用负时长缩短它。",
+      "fields": {
+        "device_id": {
+          "name": "设备",
+          "description": "空气炸锅。"
+        },
+        "duration": {
+          "name": "时长",
+          "description": "要增加的时间；负值表示减少时间。"
+        }
+      }
     }
   },
   "exceptions": {
+    "not_airfryer": {
+      "message": "{device} 不是 Philips HomeID 空气炸锅。"
+    },
+    "airfryer_command_failed": {
+      "message": "空气炸锅未接受该命令。请确认它已开启并已连接，然后重试。"
+    },
+    "airfryer_already_cooking": {
+      "message": "空气炸锅已在烹饪。请先停止烹饪。"
+    },
+    "airfryer_not_cooking": {
+      "message": "空气炸锅未在烹饪。"
+    },
+    "airfryer_time_too_short": {
+      "message": "剩余烹饪时间将不足一分钟。"
+    },
     "device_not_found": {
       "message": "未找到设备 {device_id}。"
     },

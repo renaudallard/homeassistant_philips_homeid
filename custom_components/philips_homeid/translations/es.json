@@ -202,6 +202,9 @@
       "airfryer_time_remaining": {
         "name": "Tiempo restante"
       },
+      "airfryer_finish_time": {
+        "name": "Hora de fin"
+      },
       "airfryer_preset": {
         "name": "Programa"
       },
@@ -993,9 +996,56 @@
           "description": "El interruptor de la comida que se quita."
         }
       }
+    },
+    "start_cooking": {
+      "name": "Empezar a cocinar",
+      "description": "Ajusta la temperatura y el tiempo de una freidora de aire inactiva y empieza a cocinar.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "La freidora de aire."
+        },
+        "temperature": {
+          "name": "Temperatura",
+          "description": "Temperatura de cocción, en la unidad que muestra la freidora."
+        },
+        "duration": {
+          "name": "Duración",
+          "description": "Cuánto tiempo cocinar."
+        }
+      }
+    },
+    "add_cooking_time": {
+      "name": "Añadir tiempo de cocción",
+      "description": "Alarga la cocción en curso, o la acorta con una duración negativa.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo",
+          "description": "La freidora de aire."
+        },
+        "duration": {
+          "name": "Duración",
+          "description": "Tiempo que añadir; negativo para quitar tiempo."
+        }
+      }
     }
   },
   "exceptions": {
+    "not_airfryer": {
+      "message": "{device} no es una freidora de aire Philips HomeID."
+    },
+    "airfryer_command_failed": {
+      "message": "La freidora de aire no aceptó el comando. Comprueba que esté encendida y conectada e inténtalo de nuevo."
+    },
+    "airfryer_already_cooking": {
+      "message": "La freidora de aire ya está cocinando. Detén primero la cocción."
+    },
+    "airfryer_not_cooking": {
+      "message": "La freidora de aire no está cocinando."
+    },
+    "airfryer_time_too_short": {
+      "message": "Quedaría menos de un minuto de cocción."
+    },
     "device_not_found": {
       "message": "No se ha encontrado el dispositivo {device_id}."
     },

@@ -214,6 +214,9 @@
       "airfryer_time_remaining": {
         "name": "Time Remaining"
       },
+      "airfryer_finish_time": {
+        "name": "Finish Time"
+      },
       "airfryer_preset": {
         "name": "Preset"
       },
@@ -993,9 +996,56 @@
           "description": "The switch of the meal to remove."
         }
       }
+    },
+    "start_cooking": {
+      "name": "Start cooking",
+      "description": "Sets the temperature and time on an idle airfryer and starts cooking.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "The airfryer."
+        },
+        "temperature": {
+          "name": "Temperature",
+          "description": "Cooking temperature, in the unit the airfryer shows."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "How long to cook."
+        }
+      }
+    },
+    "add_cooking_time": {
+      "name": "Add cooking time",
+      "description": "Lengthens the running airfryer cook, or shortens it with a negative duration.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "The airfryer."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Time to add; negative to take time off."
+        }
+      }
     }
   },
   "exceptions": {
+    "not_airfryer": {
+      "message": "{device} is not a Philips HomeID airfryer."
+    },
+    "airfryer_command_failed": {
+      "message": "The airfryer did not accept the command. Check that it is on and connected, then try again."
+    },
+    "airfryer_already_cooking": {
+      "message": "The airfryer is already cooking. Stop the cook first."
+    },
+    "airfryer_not_cooking": {
+      "message": "The airfryer is not cooking."
+    },
+    "airfryer_time_too_short": {
+      "message": "Less than a minute of cooking would be left."
+    },
     "device_not_found": {
       "message": "Device {device_id} was not found."
     },

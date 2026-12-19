@@ -214,6 +214,9 @@
       "airfryer_time_remaining": {
         "name": "Återstående tid"
       },
+      "airfryer_finish_time": {
+        "name": "Sluttid"
+      },
       "airfryer_preset": {
         "name": "Förinställning"
       },
@@ -993,9 +996,56 @@
           "description": "Brytaren för måltiden som ska tas bort."
         }
       }
+    },
+    "start_cooking": {
+      "name": "Starta tillagning",
+      "description": "Ställer in temperatur och tid på en vilande airfryer och startar tillagningen.",
+      "fields": {
+        "device_id": {
+          "name": "Enhet",
+          "description": "Airfryern."
+        },
+        "temperature": {
+          "name": "Temperatur",
+          "description": "Tillagningstemperatur, i den enhet airfryern visar."
+        },
+        "duration": {
+          "name": "Tid",
+          "description": "Hur länge det ska tillagas."
+        }
+      }
+    },
+    "add_cooking_time": {
+      "name": "Lägg till tillagningstid",
+      "description": "Förlänger den pågående tillagningen, eller kortar den med en negativ tid.",
+      "fields": {
+        "device_id": {
+          "name": "Enhet",
+          "description": "Airfryern."
+        },
+        "duration": {
+          "name": "Tid",
+          "description": "Tid att lägga till; negativ för att dra av tid."
+        }
+      }
     }
   },
   "exceptions": {
+    "not_airfryer": {
+      "message": "{device} är ingen Philips HomeID-airfryer."
+    },
+    "airfryer_command_failed": {
+      "message": "Airfryern tog inte emot kommandot. Kontrollera att den är på och ansluten och försök igen."
+    },
+    "airfryer_already_cooking": {
+      "message": "Airfryern tillagar redan. Stoppa tillagningen först."
+    },
+    "airfryer_not_cooking": {
+      "message": "Airfryern tillagar inget."
+    },
+    "airfryer_time_too_short": {
+      "message": "Mindre än en minuts tillagning skulle återstå."
+    },
     "device_not_found": {
       "message": "Enheten {device_id} hittades inte."
     },

@@ -1074,7 +1074,7 @@
       "message": "Het apparaat weigerde {drink} te zetten: {reason}."
     },
     "command_failed": {
-      "message": "Het apparaat heeft de opdracht niet geaccepteerd. Controleer of het aan staat en verbonden is en probeer het opnieuw."
+      "message": "De opdracht is niet uitgevoerd."
     }
   }
 }

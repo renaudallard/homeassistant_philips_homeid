@@ -1074,7 +1074,7 @@
       "message": "A máquina se recusou a preparar {drink}: {reason}."
     },
     "command_failed": {
-      "message": "O aparelho não aceitou o comando. Verifique se ele está ligado e conectado e tente novamente."
+      "message": "O comando não foi executado."
     }
   }
 }

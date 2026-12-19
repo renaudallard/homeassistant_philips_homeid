@@ -1074,7 +1074,7 @@
       "message": "Die Maschine hat sich geweigert, {drink} zuzubereiten: {reason}."
     },
     "command_failed": {
-      "message": "Das Gerät hat den Befehl nicht angenommen. Prüfe, ob es eingeschaltet und verbunden ist, und versuche es erneut."
+      "message": "Der Befehl wurde nicht ausgeführt."
     }
   }
 }

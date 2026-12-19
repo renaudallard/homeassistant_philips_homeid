@@ -1074,7 +1074,7 @@
       "message": "Maskinen vägrade att brygga {drink}: {reason}."
     },
     "command_failed": {
-      "message": "Apparaten tog inte emot kommandot. Kontrollera att den är på och ansluten och försök igen."
+      "message": "Kommandot gick inte igenom."
     }
   }
 }

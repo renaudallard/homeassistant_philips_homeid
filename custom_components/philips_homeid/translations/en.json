@@ -1074,7 +1074,7 @@
       "message": "The machine refused to brew {drink}: {reason}."
     },
     "command_failed": {
-      "message": "The appliance did not accept the command. Check that it is on and connected, then try again."
+      "message": "The command did not go through."
     }
   }
 }

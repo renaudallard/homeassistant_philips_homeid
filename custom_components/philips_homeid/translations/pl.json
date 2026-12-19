@@ -1074,7 +1074,7 @@
       "message": "Ekspres odmówił zaparzenia {drink}: {reason}."
     },
     "command_failed": {
-      "message": "Urządzenie nie przyjęło polecenia. Sprawdź, czy jest włączone i połączone, a następnie spróbuj ponownie."
+      "message": "Polecenie nie zostało zrealizowane."
     }
   }
 }

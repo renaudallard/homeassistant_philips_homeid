@@ -1074,7 +1074,7 @@
       "message": "La machine a refusé de préparer {drink} : {reason}."
     },
     "command_failed": {
-      "message": "L'appareil n'a pas accepté la commande. Vérifiez qu'il est allumé et connecté, puis réessayez."
+      "message": "La commande n'a pas été prise en compte."
     }
   }
 }

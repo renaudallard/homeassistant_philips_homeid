@@ -1074,7 +1074,7 @@
       "message": "机器拒绝冲泡{drink}：{reason}。"
     },
     "command_failed": {
-      "message": "设备未接受该命令。请确认设备已开启并已连接，然后重试。"
+      "message": "命令未成功执行。"
     }
   }
 }

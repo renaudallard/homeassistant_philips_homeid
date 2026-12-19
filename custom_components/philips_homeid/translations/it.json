@@ -1078,9 +1078,6 @@
     },
     "command_failed": {
       "message": "L'apparecchio non ha accettato il comando. Verifica che sia acceso e connesso, poi riprova."
-    },
-    "airfryer_drawer_open": {
-      "message": "Il cassetto è aperto. Chiudilo e riprova."
     }
   }
 }

@@ -9,7 +9,6 @@ class _Stub:
     """Runs the real FUSION start and records what it would publish."""
 
     async_airfryer_start = PhilipsHomeIDCoordinator.async_airfryer_start
-    _airfryer_drawer_open = PhilipsHomeIDCoordinator._airfryer_drawer_open
 
     def __init__(self, preheat):
         self._is_fusion = True

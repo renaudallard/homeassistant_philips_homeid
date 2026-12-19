@@ -69,7 +69,6 @@ class _Fryer:
     """Runs the real airfryer start and records what it would publish."""
 
     async_airfryer_start = PhilipsHomeIDCoordinator.async_airfryer_start
-    _airfryer_drawer_open = PhilipsHomeIDCoordinator._airfryer_drawer_open
 
     def __init__(self, airfryer):
         self._is_fusion = True
@@ -83,34 +82,20 @@ class _Fryer:
         self.sent.append((port, props))
         return True
 
-    async def _fusion_airfryer_set_status(self, status):
-        # A plain write, for a start that writes its status through this.
-        return await self._mqtt_command("control", {"status": status})
-
-
-@pytest.mark.asyncio
-async def test_start_is_refused_with_the_drawer_open():
-    fryer = _Fryer({"status": "setting", "drawer_open": True})
-
-    with pytest.raises(HomeAssistantError) as err:
-        await fryer.async_airfryer_start()
-
-    assert err.value.translation_key == "airfryer_drawer_open"
-    assert fryer.sent == []
-
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "airfryer",
     [
+        # The app never refuses a start for the drawer: it only shows a
+        # banner while it is open ("Close the drawer to continue").
+        {"status": "setting", "drawer_open": True},
         {"status": "setting", "drawer_open": False},
-        # Not reported, as on models without the flag.
         {"status": "setting"},
-        # A dual basket model can cook with one of its drawers open.
         {"status": "setting", "drawer_open_l": True, "drawer_open_r": False},
     ],
 )
-async def test_start_goes_ahead_otherwise(airfryer):
+async def test_start_is_sent_whatever_the_drawer_reports(airfryer):
     fryer = _Fryer(airfryer)
 
     assert await fryer.async_airfryer_start() is True

@@ -1078,9 +1078,6 @@
     },
     "command_failed": {
       "message": "设备未接受该命令。请确认设备已开启并已连接，然后重试。"
-    },
-    "airfryer_drawer_open": {
-      "message": "抽屉已打开。请关上后重试。"
     }
   }
 }

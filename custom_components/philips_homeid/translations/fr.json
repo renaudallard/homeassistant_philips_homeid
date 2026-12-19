@@ -1078,9 +1078,6 @@
     },
     "command_failed": {
       "message": "L'appareil n'a pas accepté la commande. Vérifiez qu'il est allumé et connecté, puis réessayez."
-    },
-    "airfryer_drawer_open": {
-      "message": "Le tiroir est ouvert. Fermez-le et réessayez."
     }
   }
 }

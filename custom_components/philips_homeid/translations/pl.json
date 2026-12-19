@@ -1078,9 +1078,6 @@
     },
     "command_failed": {
       "message": "Urządzenie nie przyjęło polecenia. Sprawdź, czy jest włączone i połączone, a następnie spróbuj ponownie."
-    },
-    "airfryer_drawer_open": {
-      "message": "Szuflada jest otwarta. Zamknij ją i spróbuj ponownie."
     }
   }
 }

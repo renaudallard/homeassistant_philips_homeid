@@ -597,10 +597,6 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         Settings (temp/time/preset) are configured separately via
         set_settings before the user presses start.
         """
-        if self._airfryer_drawer_open():
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="airfryer_drawer_open"
-            )
         if self._is_fusion:
             await self._ensure_fusion_control_port()
             # No preheat flag here: an HD9875 refuses a start carrying one
@@ -2265,20 +2261,6 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         if not airfryer or not isinstance(airfryer, dict):
             return ""
         return airfryer.get("status", "")
-
-    def _airfryer_drawer_open(self) -> bool:
-        """Return True when the appliance reports its drawer open.
-
-        Dual basket models report each drawer separately and may cook with
-        one of them, so only the single drawer flag counts.
-        """
-        if not self._state:
-            return False
-        airfryer = self._state.properties.get("airfryer")
-        if not airfryer or not isinstance(airfryer, dict):
-            return False
-        # Read as the drawer binary sensor reads it.
-        return bool(airfryer.get("drawer_open"))
 
     def _current_raw_temp_unit(self) -> bool | None:
         """Return the device's current raw temp_unit, or None if unknown.

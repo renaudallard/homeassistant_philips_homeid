@@ -1078,9 +1078,6 @@
     },
     "command_failed": {
       "message": "Het apparaat heeft de opdracht niet geaccepteerd. Controleer of het aan staat en verbonden is en probeer het opnieuw."
-    },
-    "airfryer_drawer_open": {
-      "message": "De lade is open. Sluit hem en probeer het opnieuw."
     }
   }
 }

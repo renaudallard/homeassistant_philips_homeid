@@ -28,6 +28,10 @@ class _Stub:
     def _get_airfryer_status(self):
         return self._status
 
+    async def _fusion_airfryer_set_status(self, status):
+        # The status write without the confirmation, tested on its own.
+        return await self._mqtt_command("control", {"status": status})
+
     async def _mqtt_command(self, port, props):
         self.sent.append((port, props))
         return props.get("status") not in self._refuse

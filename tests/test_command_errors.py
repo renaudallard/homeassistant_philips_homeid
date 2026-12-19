@@ -82,6 +82,10 @@ class _Fryer:
         self.sent.append((port, props))
         return True
 
+    async def _fusion_airfryer_set_status(self, status):
+        # The status write without the confirmation, tested on its own.
+        return await self._mqtt_command("control", {"status": status})
+
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(

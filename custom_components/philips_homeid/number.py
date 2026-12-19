@@ -39,6 +39,7 @@ from homeassistant.components.number import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CONF_IS_FEEDER, DOMAIN
@@ -445,8 +446,12 @@ class PhilipsHomeIDNumber(PhilipsHomeIDEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         """Set the value."""
-        if self.entity_description.set_fn:
-            await self.entity_description.set_fn(self.coordinator, value)
+        # A write that fails would otherwise look like it worked.
+        set_fn = self.entity_description.set_fn
+        if set_fn and await set_fn(self.coordinator, value) is False:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="command_failed"
+            )
 
     @property
     def available(self) -> bool:

@@ -1025,6 +1025,12 @@
     },
     "rita_brew_refused": {
       "message": "La máquina se ha negado a preparar {drink}: {reason}."
+    },
+    "command_failed": {
+      "message": "El aparato no aceptó el comando. Comprueba que esté encendido y conectado e inténtalo de nuevo."
+    },
+    "airfryer_drawer_open": {
+      "message": "El cajón está abierto. Ciérralo e inténtalo de nuevo."
     }
   }
 }

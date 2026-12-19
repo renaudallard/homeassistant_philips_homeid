@@ -35,6 +35,7 @@ from homeassistant.components.button import ButtonEntity, ButtonEntityDescriptio
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CONF_CLOUD_REFRESH_TOKEN, CONF_IS_FEEDER, DOMAIN
@@ -308,8 +309,12 @@ class PhilipsHomeIDButton(PhilipsHomeIDEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         """Handle the button press."""
-        if self.entity_description.press_fn:
-            await self.entity_description.press_fn(self.coordinator)
+        # A press that fails would otherwise look like it worked.
+        press_fn = self.entity_description.press_fn
+        if press_fn and await press_fn(self.coordinator) is False:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="command_failed"
+            )
 
     @property
     def available(self) -> bool:

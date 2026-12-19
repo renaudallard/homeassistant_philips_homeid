@@ -1025,6 +1025,12 @@
     },
     "rita_brew_refused": {
       "message": "머신이 {drink}을 추출하지 못했습니다: {reason}."
+    },
+    "command_failed": {
+      "message": "기기가 명령을 받아들이지 않았습니다. 전원이 켜져 있고 연결되어 있는지 확인한 후 다시 시도하세요."
+    },
+    "airfryer_drawer_open": {
+      "message": "서랍이 열려 있습니다. 닫은 후 다시 시도하세요."
     }
   }
 }

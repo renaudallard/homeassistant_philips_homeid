@@ -1025,6 +1025,12 @@
     },
     "rita_brew_refused": {
       "message": "Maskinen vägrade att brygga {drink}: {reason}."
+    },
+    "command_failed": {
+      "message": "Apparaten tog inte emot kommandot. Kontrollera att den är på och ansluten och försök igen."
+    },
+    "airfryer_drawer_open": {
+      "message": "Lådan är öppen. Stäng den och försök igen."
     }
   }
 }

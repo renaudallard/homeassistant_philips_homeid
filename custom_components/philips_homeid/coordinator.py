@@ -108,6 +108,20 @@ _FINISH_TIME_TOLERANCE = timedelta(seconds=30)
 # ten second status waits that follow a write.
 _WRITE_REPLY_TIMEOUT = 5.0
 
+# How long a SPECTRE start, pause or stop waits for the appliance to report
+# the new status, and how often its ports are read again meanwhile. Pushes
+# usually settle it within a couple of seconds; the reads cover a lost one.
+_STATUS_CONFIRM_TIMEOUT = 15
+_STATUS_CONFIRM_READ_INTERVAL = 3.0
+
+# What a SPECTRE reports once a cooking status write has taken effect. A
+# standby write can land in idle (issue #34, HD9280), which is stopped too.
+_SPECTRE_STATUS_RESULTS: dict[str, tuple[str, ...]] = {
+    AIRFRYER_STATUS_COOKING: (AIRFRYER_STATUS_COOKING,),
+    AIRFRYER_STATUS_PAUSED: (AIRFRYER_STATUS_PAUSED,),
+    AIRFRYER_STATUS_STANDBY: (AIRFRYER_STATUS_STANDBY, AIRFRYER_STATUS_IDLE),
+}
+
 
 class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
     """Coordinator for Philips HomeID devices using local API."""
@@ -604,9 +618,7 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             await self._ensure_fusion_control_port()
             # No preheat flag here: an HD9875 refuses a start carrying one
             # with NCP port_error, so the cook would not start at all.
-            return await self._mqtt_command(
-                "control", {"status": AIRFRYER_STATUS_COOKING}
-            )
+            return await self._fusion_airfryer_set_status(AIRFRYER_STATUS_COOKING)
         # Pass current temp/time from device state for Venus 3-step flow
         temp = None
         time_seconds = None
@@ -628,7 +640,7 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
     async def async_airfryer_pause(self) -> bool:
         """Pause airfryer cooking."""
         if self._is_fusion:
-            return await self._mqtt_command("control", {"status": "pause"})
+            return await self._fusion_airfryer_set_status(AIRFRYER_STATUS_PAUSED)
         result = await self.api.airfryer_pause(self.device_info)
         if result:
             await self.async_request_refresh()
@@ -649,9 +661,7 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
                 return await self._mqtt_command(
                     "control", {"status": AIRFRYER_STATUS_MAINMENU}
                 )
-            return await self._mqtt_command(
-                "control", {"status": AIRFRYER_STATUS_STANDBY}
-            )
+            return await self._fusion_airfryer_set_status(AIRFRYER_STATUS_STANDBY)
         result = await self.api.airfryer_stop(self.device_info)
         if result:
             await self.async_request_refresh()
@@ -2247,14 +2257,59 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         """Return number of consecutive poll failures."""
         return self._consecutive_failures
 
-    async def _wait_for_status(self, target: str, timeout: int = 10) -> bool:
-        """Wait for the airfryer to reach a target status."""
-        deadline = asyncio.get_event_loop().time() + timeout
-        while asyncio.get_event_loop().time() < deadline:
-            if self._get_airfryer_status() == target:
+    async def _fusion_airfryer_set_status(self, status: str) -> bool:
+        """Write a cooking status and, on a SPECTRE, confirm it took effect.
+
+        The NCP reply only says the write arrived, and a write with no reply
+        counts as sent, so neither proves the cook started, paused or
+        stopped. A SPECTRE reports its status, so the result is read from
+        that. Venus models are left as they were: their status flow differs
+        and has not been checked against this.
+        """
+        if not await self._mqtt_command("control", {"status": status}):
+            return False
+        if self.airfryer_style_port() in VENUS_STYLE_PORTS:
+            return True
+        return await self._wait_for_status(
+            _SPECTRE_STATUS_RESULTS[status],
+            timeout=_STATUS_CONFIRM_TIMEOUT,
+            read_interval=_STATUS_CONFIRM_READ_INTERVAL,
+        )
+
+    async def _wait_for_status(
+        self,
+        target: str | tuple[str, ...],
+        timeout: float = 10,
+        read_interval: float | None = None,
+    ) -> bool:
+        """Wait for the airfryer to reach a target status, or one of several.
+
+        With read_interval, a FUSION appliance's ports are read again that
+        often while waiting, in case the push that would settle it was lost.
+        """
+        targets = (target,) if isinstance(target, str) else target
+        loop = asyncio.get_event_loop()
+        deadline = loop.time() + timeout
+        next_read = None if read_interval is None else loop.time() + read_interval
+        while loop.time() < deadline:
+            if self._get_airfryer_status() in targets:
                 return True
+            if (
+                read_interval is not None
+                and next_read is not None
+                and loop.time() >= next_read
+            ):
+                next_read = loop.time() + read_interval
+                if self.mqtt_client:
+                    await self.hass.async_add_executor_job(
+                        self.mqtt_client.refresh_port_data
+                    )
             await asyncio.sleep(0.3)
-        _LOGGER.warning("Timeout waiting for airfryer status %s", target)
+        _LOGGER.warning(
+            "Timeout waiting for airfryer status %s, it reports %s",
+            " or ".join(targets),
+            self._get_airfryer_status() or "nothing",
+        )
         return False
 
     async def _ensure_fusion_control_port(self, timeout: int = 10) -> bool:

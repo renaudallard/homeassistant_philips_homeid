@@ -27,6 +27,7 @@ from custom_components.philips_homeid.cloud_tokens import (
 )
 from custom_components.philips_homeid.const import CONF_CLOUD_REFRESH_TOKEN
 from custom_components.philips_homeid.coordinator import PhilipsHomeIDCoordinator
+from custom_components.philips_homeid.feeder_api import FeederTokenOwner
 
 
 class Cloud:
@@ -111,8 +112,9 @@ async def test_a_rotated_token_is_kept_when_unload_cancels_the_refresh(cloud):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("cancelled", [False, True])
+@pytest.mark.parametrize("feeder", [False, True])
 async def test_stopping_home_assistant_waits_for_a_running_renewal(
-    cloud, tmp_path, cancelled
+    cloud, tmp_path, cancelled, feeder
 ):
     """The retired token must not be what the final write stores.
 
@@ -131,7 +133,10 @@ async def test_stopping_home_assistant_waits_for_a_running_renewal(
         written.append(entry.data[CONF_CLOUD_REFRESH_TOKEN])
 
     hass.bus.async_listen(EVENT_HOMEASSISTANT_FINAL_WRITE, final_write)
-    renewal = async_renew_tokens(hass, entry)
+    if feeder:
+        renewal = FeederTokenOwner.for_entry(hass, entry.entry_id).access_token()
+    else:
+        renewal = async_renew_tokens(hass, entry)
     if cancelled:
         caller = hass.async_create_background_task(renewal, "setup retry")
     else:
@@ -171,6 +176,9 @@ async def test_no_token_is_spent_once_home_assistant_is_stopping(cloud, tmp_path
 
     with pytest.raises(CloudConnectionError):
         await async_renew_tokens(hass, entry)
+    hass.config_entries.async_get_entry.return_value = entry
+    with pytest.raises(CloudConnectionError):
+        await FeederTokenOwner.for_entry(hass, entry.entry_id).access_token()
 
     assert cloud.count == 0
 

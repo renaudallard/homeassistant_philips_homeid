@@ -37,6 +37,9 @@ def fake_hass(refresh="refresh-1"):
     entry = SimpleNamespace(entry_id="entry", data={CONF_CLOUD_REFRESH_TOKEN: refresh})
     hass = MagicMock()
     hass.data = {}
+    hass.async_create_task = lambda coro, name=None: (
+        asyncio.get_running_loop().create_task(coro)
+    )
     hass.config_entries.async_get_entry.side_effect = lambda entry_id: (
         entry if entry_id == "entry" else None
     )

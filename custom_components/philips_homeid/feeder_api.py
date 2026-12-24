@@ -54,6 +54,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util.json import json_loads
 
 from .cloud_auth import CloudAuthError, CloudConnectionError
+from .cloud_tokens import (
+    async_check_running,
+    async_create_renewal_task,
+    async_wait_renewal,
+)
 from .const import (
     CONF_CLOUD_REFRESH_TOKEN,
     CONF_OAUTH_CLIENT,
@@ -433,13 +438,13 @@ class FeederTokenOwner:
                 # new token is tried at once.
                 if refresh == self._retry_for and now < self._retry_after:
                     raise CloudConnectionError("HomeID token refresh is backing off")
-                task = asyncio.get_running_loop().create_task(self._refresh(refresh))
-                task.add_done_callback(_consume_exception)
+                async_check_running(self._hass)
+                task = async_create_renewal_task(self._hass, self._refresh(refresh))
                 self._task = task
-            # Shielded: a cancelled caller must not abandon a refresh whose
+            # Not interrupted: a cancelled caller must not abandon a refresh whose
             # response rotates the token. The next caller awaits the same task
             # instead of spending the token a second time.
-            return await asyncio.shield(task)
+            return await async_wait_renewal(task)
 
     async def _refresh(self, refresh: str) -> _Issued:
         from .cloud_api import PhilipsCloudAPI
@@ -517,11 +522,6 @@ def _afresh(err: FeederError) -> FeederError:
     if isinstance(err, FeederHTTPError):
         return type(err)(err.status)
     return type(err)(*err.args)
-
-
-def _consume_exception(task: asyncio.Task[_Issued]) -> None:
-    if not task.cancelled():
-        task.exception()
 
 
 class FeederClient:

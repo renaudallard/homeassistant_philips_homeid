@@ -41,13 +41,16 @@ class Cloud:
     def __init__(self):
         self.live = "T0"
         self.count = 0
+        self.asked, self.renewed = asyncio.Event(), asyncio.Event()
 
     async def refresh_tokens(self, refresh_token, client="homeid"):
+        self.asked.set()
         await asyncio.sleep(0.02)
         if refresh_token != self.live:
             raise CloudAuthError("Token refresh rejected")
         self.count += 1
         self.live = f"T{self.count}"
+        self.renewed.set()
         await asyncio.sleep(0.02)
         return {
             "access_token": f"at{self.count}",
@@ -113,7 +116,7 @@ async def test_a_rotated_token_is_kept_when_unload_cancels_the_refresh(cloud):
     coordinator = _coordinator(_hass(), entry)
 
     task = coordinator._create_tracked_task(coordinator._get_access_token())
-    await asyncio.sleep(0.03)
+    await cloud.renewed.wait()
     coordinator.cancel_background_tasks()
     with pytest.raises(asyncio.CancelledError):
         await task
@@ -154,8 +157,7 @@ async def test_stopping_home_assistant_waits_for_a_running_renewal(
         caller = hass.async_create_background_task(renewal, "setup retry")
     else:
         caller = asyncio.get_running_loop().create_task(renewal)
-    await asyncio.sleep(0.03)
-    assert cloud.live == "T1"
+    await cloud.renewed.wait()
 
     await hass.async_stop()
     await asyncio.gather(caller, return_exceptions=True)
@@ -201,7 +203,7 @@ async def test_a_login_made_during_the_renewal_wins(cloud):
     hass, entry = _hass(), _entry()
 
     caller = asyncio.get_running_loop().create_task(async_renew_tokens(hass, entry))
-    await asyncio.sleep(0.03)
+    await cloud.renewed.wait()
     entry.data = {**entry.data, CONF_CLOUD_REFRESH_TOKEN: "LOGIN"}
     with pytest.raises(CloudConnectionError):
         await caller
@@ -222,7 +224,7 @@ async def test_a_refusal_of_the_token_a_login_replaced_is_no_refusal(cloud, feed
         return async_renew_tokens(hass, entry)
 
     caller = asyncio.get_running_loop().create_task(renew())
-    await asyncio.sleep(0.01)
+    await cloud.asked.wait()
     entry.data = {**entry.data, CONF_CLOUD_REFRESH_TOKEN: "T0"}
     with pytest.raises(CloudConnectionError):
         await caller
@@ -262,7 +264,7 @@ async def test_cancelled_callers_still_waiting_spend_nothing(cloud):
         asyncio.get_running_loop().create_task(async_renew_tokens(hass, entry))
         for _ in range(5)
     ]
-    await asyncio.sleep(0.01)
+    await cloud.asked.wait()
     for caller in callers:
         caller.cancel()
 
@@ -278,7 +280,7 @@ async def test_a_failed_renewal_nobody_waits_for_logs_nothing(cloud):
     loop.set_exception_handler(lambda _loop, context: logged.append(context))
 
     caller = loop.create_task(async_renew_tokens(hass, entry))
-    await asyncio.sleep(0.01)
+    await cloud.asked.wait()
     caller.cancel()
     await asyncio.sleep(0.05)
     # asyncio reports an unread error when the task goes away.

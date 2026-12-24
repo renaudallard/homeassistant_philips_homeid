@@ -20,6 +20,7 @@ import custom_components.philips_homeid.cloud_api as cloud_api_mod
 from custom_components.philips_homeid import async_remove_entry
 from custom_components.philips_homeid.cloud_api import (
     CloudAuthError,
+    CloudBackendError,
     CloudConnectionError,
 )
 from custom_components.philips_homeid.cloud_tokens import (
@@ -426,6 +427,206 @@ async def test_a_refused_page_is_not_a_refused_login(cloud):
 
     cloud.get_appliances_via_homeid.assert_awaited_once()
     entry.async_start_reauth.assert_not_called()
+
+
+def _with_recipes(cloud, **names):
+    """A local airfryer with everything fetched, and a cloud with newer data."""
+    names["1"] = "Fries"
+    entry = _entry(
+        appliance_id="7",
+        recipe_language="en",
+        recipe_cache=dict(names),
+        autocook_catalog_fetched=True,
+        my_presets_language="en",
+        my_presets=["old"],
+        my_presets_fetched=True,
+    )
+    coordinator = _local_coordinator(entry)
+    coordinator._recipe_cache = dict(names)
+    coordinator._old_recipe_names = {}
+    coordinator._pending_recipe_fetch = None
+    coordinator._recipe_cache_persist_task = None
+    coordinator._catalog_fetch_running = False
+    coordinator._catalog_retry_after = 0
+    coordinator._my_presets = ["old"]
+    coordinator._my_presets_fetch_running = False
+    coordinator._my_presets_retry_after = 0
+    coordinator._failed_recipe_ids = {"9"}
+    coordinator._state = None
+    coordinator._notify_new_properties = MagicMock()
+    cloud.get_autocook_programs = AsyncMock(return_value={"2": "Salmon"})
+    cloud.get_my_presets = AsyncMock(return_value=["new"])
+    return coordinator, entry
+
+
+@pytest.mark.asyncio
+async def test_refresh_recipes_replaces_what_is_stored(cloud):
+    coordinator, entry = _with_recipes(cloud)
+    coordinator._state = MagicMock(properties={"airfryer": {"recipe_id": "c1"}})
+    coordinator._inject_recipe_name = MagicMock()
+    coordinator.async_set_updated_data = MagicMock()
+    coordinator._fetch_and_inject_recipe = AsyncMock()
+
+    assert await coordinator.async_refresh_recipe_cache() is True
+
+    assert coordinator._recipe_cache == entry.data["recipe_cache"] == {"2": "Salmon"}
+    assert coordinator._my_presets == entry.data["my_presets"] == ["new"]
+    assert not coordinator._failed_recipe_ids
+    coordinator._fetch_and_inject_recipe.assert_awaited_once_with("c1")
+    entry.async_start_reauth.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("request_name", "error", "names", "presets"),
+    [
+        ("refresh_tokens", CloudAuthError, {"1": "Fries"}, ["old"]),
+        ("refresh_tokens", CloudConnectionError, {"1": "Fries"}, ["old"]),
+        ("get_autocook_programs", CloudConnectionError, {"1": "Fries"}, ["new"]),
+        ("get_my_presets", CloudConnectionError, {"2": "Salmon"}, ["old"]),
+    ],
+)
+async def test_refresh_recipes_keeps_what_the_cloud_does_not_send(
+    cloud, request_name, error, names, presets
+):
+    coordinator, entry = _with_recipes(cloud)
+    setattr(cloud, request_name, AsyncMock(side_effect=error("HTTP 503")))
+
+    assert await coordinator.async_refresh_recipe_cache() is False
+
+    assert coordinator._recipe_cache == entry.data["recipe_cache"] == names
+    assert coordinator._my_presets == entry.data["my_presets"] == presets
+    # What is missing is asked for again later.
+    assert entry.data["autocook_catalog_fetched"] is (names == {"2": "Salmon"})
+    assert entry.data["my_presets_fetched"] is (presets == ["new"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [CloudAuthError, CloudBackendError])
+async def test_refresh_recipes_works_where_appliances_cannot_be_listed(cloud, error):
+    """Some accounts get that error every time, and so never had presets."""
+    coordinator, entry = _with_recipes(cloud)
+    entry.data.update(appliance_id="", my_presets=[])
+    cloud.get_appliances_via_homeid = AsyncMock(side_effect=error("HTTP 500"))
+
+    assert await coordinator.async_refresh_recipe_cache() is True
+
+    assert entry.data["recipe_cache"] == {"2": "Salmon"}
+    assert entry.data["my_presets_fetched"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", [CloudConnectionError("HTTP 503"), None])
+@pytest.mark.parametrize("catalog", [{"2": "Salmon"}, {}, CloudConnectionError])
+async def test_a_recipe_keeps_its_name_until_the_new_one_is_there(
+    cloud, failure, catalog
+):
+    """Its page is down or the cloud no longer knows it, whatever the catalog does."""
+    coordinator, entry = _with_recipes(cloud, c1="Granola")
+    cloud.get_autocook_programs = AsyncMock(side_effect=[catalog] * 9)
+    coordinator.async_set_updated_data = MagicMock()
+    coordinator.is_property_seen = MagicMock(return_value=True)
+
+    async def polled_name():
+        airfryer = {"recipe_id": "c1"}
+        coordinator._state = MagicMock(properties={"airfryer": airfryer})
+        coordinator._inject_recipe_name()
+        shown = airfryer.get("recipeName")
+        await asyncio.gather(
+            *coordinator._background_tasks - {coordinator._recipe_cache_persist_task}
+        )
+        return shown
+
+    assert await polled_name() == "Granola"
+    cloud.get_recipe_name = AsyncMock(side_effect=[failure] * 9)
+    for _ in range(2):
+        works = await coordinator.async_refresh_recipe_cache()
+        assert works is isinstance(catalog, dict)
+        # Home Assistant may restart, so it is not kept as if it were current.
+        assert "c1" not in entry.data["recipe_cache"]
+        assert await polled_name() == "Granola"
+
+    cloud.get_recipe_name = AsyncMock(return_value="Muesli")
+    coordinator._failed_recipe_ids.clear()
+    await polled_name()
+    assert await polled_name() == "Muesli"
+
+
+@pytest.mark.asyncio
+async def test_a_second_press_does_not_fail_the_first(cloud):
+    """It asks for the names again while the first press waits for the presets."""
+    coordinator, _ = _with_recipes(cloud)
+    second = []
+
+    async def get_my_presets(*_):
+        if not second:
+            second.append(None)
+            cloud.get_autocook_programs.side_effect = CloudConnectionError("HTTP 503")
+            second[0] = await coordinator.async_refresh_recipe_cache()
+        return ["new"]
+
+    cloud.get_my_presets = get_my_presets
+
+    assert await coordinator.async_refresh_recipe_cache() is True
+    assert second == [False]
+
+
+@pytest.mark.asyncio
+async def test_a_reload_during_refresh_recipes_fetches_for_itself(cloud):
+    """The coordinator it builds has the old names and reads these flags."""
+    coordinator, entry = _with_recipes(cloud, c1="Granola")
+    seen = []
+
+    async def refresh_tokens(*_):
+        seen.append(dict(entry.data))
+        raise CloudConnectionError("HTTP 503")
+
+    cloud.refresh_tokens = refresh_tokens
+    await coordinator.async_refresh_recipe_cache()
+
+    assert seen[0]["recipe_cache"] == {"1": "Fries"}
+    assert seen[0]["autocook_catalog_fetched"] is False
+    assert seen[0]["my_presets_fetched"] is False
+
+
+@pytest.mark.asyncio
+async def test_an_empty_catalog_drops_no_programs(cloud):
+    """The answer for an account without AutoCook, or for a page it is refused."""
+    coordinator, entry = _with_recipes(cloud, c1="Granola")
+    cloud.get_autocook_programs = AsyncMock(return_value={})
+
+    assert await coordinator.async_refresh_recipe_cache() is True
+
+    assert coordinator._recipe_cache == entry.data["recipe_cache"] == {"1": "Fries"}
+
+
+@pytest.mark.asyncio
+async def test_the_catalog_drops_no_name_looked_up_since_the_press(cloud):
+    coordinator, entry = _with_recipes(cloud, c1="Granola")
+
+    async def get_autocook_programs(*_):
+        coordinator._recipe_cache["c1"] = "Muesli"
+        return {"2": "Salmon"}
+
+    cloud.get_autocook_programs = get_autocook_programs
+
+    assert await coordinator.async_refresh_recipe_cache() is True
+
+    assert entry.data["recipe_cache"] == {"2": "Salmon", "c1": "Muesli"}
+
+
+@pytest.mark.asyncio
+async def test_only_refresh_recipes_drops_names_the_catalog_does_not_have(cloud):
+    """The fetch in the background keeps the community recipes looked up so far."""
+    coordinator, entry = _with_recipes(cloud, **{"3": "Bread", "c1": "Granola"})
+    catalog = {"1": "Chips", "2": "Salmon"}
+    cloud.get_autocook_programs = AsyncMock(return_value=catalog)
+
+    assert await coordinator._populate_autocook_catalog() is True
+    assert entry.data["recipe_cache"] == {**catalog, "3": "Bread", "c1": "Granola"}
+
+    assert await coordinator.async_refresh_recipe_cache() is True
+    assert entry.data["recipe_cache"] == catalog
 
 
 @pytest.mark.asyncio

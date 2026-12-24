@@ -601,8 +601,9 @@ async def test_missing_access_token_or_entry_is_not_success():
     ):
         await owner.access_token()
     entry.data = {}
-    with pytest.raises(CloudAuthError):
+    with pytest.raises(CloudAuthError) as err:
         await owner.access_token()
+    assert not isinstance(err.value, CloudConnectionError)
 
 
 # --- client retry policy -----------------------------------------------------

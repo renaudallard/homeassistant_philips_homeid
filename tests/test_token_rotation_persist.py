@@ -325,8 +325,9 @@ async def test_the_mqtt_reconnect_renews_through_the_entry(cloud, monkeypatch):
 @pytest.mark.asyncio
 async def test_a_failed_renewal_does_not_block_the_next(cloud):
     hass, entry = _hass(), _entry(**{CONF_CLOUD_REFRESH_TOKEN: "DEAD"})
-    with pytest.raises(CloudAuthError):
+    with pytest.raises(CloudAuthError) as err:
         await async_renew_tokens(hass, entry)
+    assert not isinstance(err.value, CloudConnectionError)
 
     entry.data = {**entry.data, CONF_CLOUD_REFRESH_TOKEN: "T0"}
     assert (await async_renew_tokens(hass, entry))["access_token"] == "at1"

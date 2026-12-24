@@ -1,7 +1,8 @@
-"""Cloud login and token replies that are not a JSON object.
+"""Cloud login and token replies: a refused token, and those that are no object.
 
-Every such reply is a transient CloudConnectionError, so a refresh backs off
-and a login says the cloud is unreachable, never a TypeError from reading it.
+A reply that is not a JSON object is a transient CloudConnectionError, so a
+refresh backs off and a login says the cloud is unreachable, never a TypeError
+from reading it.
 """
 
 import json
@@ -11,6 +12,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from custom_components.philips_homeid.cloud_auth import (
+    CloudAuthError,
     CloudConnectionError,
     PhilipsCloudAuth,
 )
@@ -67,6 +69,25 @@ async def test_an_unreadable_reply_is_a_connection_error(call, raw):
     with pytest.raises(CloudConnectionError, match="no JSON object") as err:
         await call(api)
     assert err.value.__cause__ is None and err.value.__context__ is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "body", "refused"),
+    [
+        (400, {"error": "invalid_grant"}, True),
+        (400, {"error": "invalid_token"}, True),
+        (401, {}, True),
+        (400, {"error": "invalid_request"}, False),
+        (403, {}, False),
+        (503, {"error": "server_error"}, False),
+    ],
+)
+async def test_only_a_refused_token_asks_for_a_login(status, body, refused):
+    """CloudConnectionError is a CloudAuthError too, but one that is retried."""
+    with pytest.raises(CloudAuthError) as err:
+        await auth_answering(status, body).refresh_tokens("refresh")
+    assert isinstance(err.value, CloudConnectionError) is not refused
 
 
 @pytest.mark.asyncio

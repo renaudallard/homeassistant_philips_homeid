@@ -62,7 +62,7 @@
       },
       "reauth_email": {
         "title": "Cloud-Anmeldung erforderlich",
-        "description": "Cloud-Anmeldung wird benötigt, um dieses Gerät wieder zu verbinden. Geben Sie Ihre Philips HomeID E-Mail ein.",
+        "description": "Für dieses Gerät ist eine Cloud-Anmeldung erforderlich. Bei Geräten, die über Ihr lokales Netzwerk gesteuert werden, hängen nur Rezepte und Voreinstellungen davon ab. Geben Sie Ihre Philips HomeID E-Mail ein.",
         "data": {
           "email": "E-Mail"
         }

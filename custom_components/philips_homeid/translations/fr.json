@@ -62,7 +62,7 @@
       },
       "reauth_email": {
         "title": "Connexion cloud requise",
-        "description": "La connexion cloud est nécessaire pour reconnecter cet appareil. Entrez votre e-mail Philips HomeID.",
+        "description": "Cet appareil nécessite une connexion cloud. Pour un appareil contrôlé via votre réseau local, seuls les recettes et les préréglages en dépendent. Entrez votre e-mail Philips HomeID.",
         "data": {
           "email": "E-mail"
         }

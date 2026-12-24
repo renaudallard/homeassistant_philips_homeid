@@ -62,7 +62,7 @@
       },
       "reauth_email": {
         "title": "Inicio de sesión en la nube requerido",
-        "description": "Se necesita inicio de sesión en la nube para volver a conectar este dispositivo. Ingrese su correo de Philips HomeID.",
+        "description": "Este dispositivo necesita un inicio de sesión en la nube. Si el dispositivo se controla a través de su red local, solo las recetas y los preajustes dependen de ello. Ingrese su correo de Philips HomeID.",
         "data": {
           "email": "Correo electrónico"
         }

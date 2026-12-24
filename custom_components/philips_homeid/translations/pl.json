@@ -62,7 +62,7 @@
       },
       "reauth_email": {
         "title": "Wymagane logowanie do chmury",
-        "description": "Logowanie do chmury jest wymagane, aby ponownie połączyć to urządzenie. Wprowadź swój e-mail Philips HomeID.",
+        "description": "To urządzenie wymaga logowania do chmury. W przypadku urządzenia sterowanego przez sieć lokalną logowanie do chmury jest potrzebne tylko do przepisów kulinarnych i ustawień własnych. Wprowadź swój e-mail Philips HomeID.",
         "data": {
           "email": "E-mail"
         }

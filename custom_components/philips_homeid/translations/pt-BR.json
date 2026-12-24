@@ -62,7 +62,7 @@
       },
       "reauth_email": {
         "title": "Login na nuvem necessário",
-        "description": "Login na nuvem é necessário para reconectar este dispositivo. Insira seu e-mail Philips HomeID.",
+        "description": "Este dispositivo precisa de um login na nuvem. Para um dispositivo controlado pela sua rede local, o login na nuvem só é necessário para as receitas e as predefinições. Insira seu e-mail Philips HomeID.",
         "data": {
           "email": "E-mail"
         }

@@ -62,7 +62,7 @@
       },
       "reauth_email": {
         "title": "需要云登录",
-        "description": "需要云登录以重新连接此设备。请输入您的 Philips HomeID 电子邮件。",
+        "description": "此设备需要云登录。对于通过本地网络控制的设备，只有食谱和预设依赖云登录。请输入您的 Philips HomeID 电子邮件。",
         "data": {
           "email": "电子邮件"
         }

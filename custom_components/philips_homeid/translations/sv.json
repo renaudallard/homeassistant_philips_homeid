@@ -62,7 +62,7 @@
       },
       "reauth_email": {
         "title": "Molninloggning krävs",
-        "description": "Du måste logga in via molnet för att återansluta den här enheten. Ange e-postadressen för ditt Philips HomeID-konto.",
+        "description": "Den här enheten kräver molninloggning. För en enhet som styrs via ditt lokala nätverk är det bara recept och förinställningar som är beroende av den. Ange e-postadressen för ditt Philips HomeID-konto.",
         "data": {
           "email": "E-postadress"
         }

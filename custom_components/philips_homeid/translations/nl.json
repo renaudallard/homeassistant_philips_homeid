@@ -62,7 +62,7 @@
       },
       "reauth_email": {
         "title": "Cloud-aanmelding vereist",
-        "description": "Cloud-aanmelding is nodig om dit apparaat opnieuw te verbinden. Voer uw Philips HomeID e-mail in.",
+        "description": "Dit apparaat heeft een cloud-aanmelding nodig. Bij een apparaat dat via uw lokale netwerk wordt bediend, zijn alleen recepten en presets hiervan afhankelijk. Voer uw Philips HomeID e-mail in.",
         "data": {
           "email": "E-mail"
         }

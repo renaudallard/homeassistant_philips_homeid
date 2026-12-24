@@ -62,7 +62,7 @@
       },
       "reauth_email": {
         "title": "클라우드 로그인 필요",
-        "description": "이 기기를 다시 연결하려면 클라우드 로그인이 필요합니다. Philips HomeID 이메일을 입력하세요.",
+        "description": "이 기기는 클라우드 로그인이 필요합니다. 로컬 네트워크로 제어하는 기기의 경우 레시피와 프리셋에만 클라우드 로그인이 필요합니다. Philips HomeID 이메일을 입력하세요.",
         "data": {
           "email": "이메일"
         }

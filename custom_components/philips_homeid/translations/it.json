@@ -62,7 +62,7 @@
       },
       "reauth_email": {
         "title": "Accesso cloud richiesto",
-        "description": "L'accesso cloud è necessario per riconnettere questo dispositivo. Inserisci la tua e-mail Philips HomeID.",
+        "description": "Questo dispositivo richiede l'accesso cloud. Per un dispositivo controllato tramite la tua rete locale, l'accesso cloud serve solo per le ricette e le preimpostazioni. Inserisci la tua e-mail Philips HomeID.",
         "data": {
           "email": "E-mail"
         }

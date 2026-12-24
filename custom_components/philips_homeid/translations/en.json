@@ -62,7 +62,7 @@
       },
       "reauth_email": {
         "title": "Cloud login required",
-        "description": "Cloud login is needed to reconnect this device. Enter your Philips HomeID email.",
+        "description": "This device needs a cloud login. For a device controlled over your local network, only recipes and presets depend on it. Enter your Philips HomeID email.",
         "data": {
           "email": "Email"
         }

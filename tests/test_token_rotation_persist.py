@@ -197,6 +197,28 @@ async def test_a_login_made_during_the_renewal_wins(cloud):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("feeder", [False, True])
+async def test_a_refusal_of_the_token_a_login_replaced_is_no_refusal(cloud, feeder):
+    """Taken for one, it asked for a login right after the user had made one."""
+    hass, entry = _hass(), _entry(**{CONF_CLOUD_REFRESH_TOKEN: "REVOKED"})
+    hass.config_entries.async_get_entry.return_value = entry
+
+    def renew():
+        if feeder:
+            return FeederTokenOwner.for_entry(hass, entry.entry_id).access_token()
+        return async_renew_tokens(hass, entry)
+
+    caller = asyncio.get_running_loop().create_task(renew())
+    await asyncio.sleep(0.01)
+    entry.data = {**entry.data, CONF_CLOUD_REFRESH_TOKEN: "T0"}
+    with pytest.raises(CloudConnectionError):
+        await caller
+
+    await renew()
+    assert entry.data[CONF_CLOUD_REFRESH_TOKEN] == cloud.live == "T1"
+
+
+@pytest.mark.asyncio
 async def test_a_removed_entry_is_not_written(cloud):
     hass, entry = _hass(), _entry()
     hass.config_entries.async_get_entry.return_value = None

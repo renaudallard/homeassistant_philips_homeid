@@ -34,7 +34,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import Event, HomeAssistant, callback
 
-from .cloud_auth import CloudConnectionError
+from .cloud_auth import CloudAuthError, CloudConnectionError
 from .const import (
     CONF_CLOUD_REFRESH_TOKEN,
     CONF_OAUTH_CLIENT,
@@ -134,19 +134,27 @@ async def _renew(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     async_check_running(hass)
     # Read under the lock: the renewal before this one replaced it.
     refresh_token = entry.data.get(CONF_CLOUD_REFRESH_TOKEN, "")
+
+    def check_login() -> None:
+        """Raise when the entry was removed, or logged in again, meanwhile."""
+        if (
+            hass.config_entries.async_get_entry(entry.entry_id) is None
+            or entry.data.get(CONF_CLOUD_REFRESH_TOKEN, "") != refresh_token
+        ):
+            raise CloudConnectionError("The login changed during the token renewal")
+
     api = PhilipsCloudAPI()
     try:
         tokens = await api.refresh_tokens(
             refresh_token, entry.data.get(CONF_OAUTH_CLIENT, OAUTH_CLIENT_HOMEID)
         )
+    except CloudAuthError:
+        # The old token being refused says nothing about the new login.
+        check_login()
+        raise
     finally:
         await api.close()
-    if (
-        hass.config_entries.async_get_entry(entry.entry_id) is None
-        or entry.data.get(CONF_CLOUD_REFRESH_TOKEN, "") != refresh_token
-    ):
-        # Removed, or the user logged in again meanwhile: keep that login.
-        raise CloudConnectionError("The login changed during the token renewal")
+    check_login()
     new_refresh = tokens.get("refresh_token", refresh_token)
     if new_refresh != refresh_token:
         hass.config_entries.async_update_entry(

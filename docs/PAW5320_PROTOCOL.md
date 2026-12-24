@@ -26,8 +26,9 @@ request and event shapes. `petsseries` is a reference, not a dependency.
   access token, in-flight refresh and back-off. The rotated token is written to
   the config entry before the new access token is used. A refresh that
   finishes after a reauth stored a newer login is discarded rather than
-  written over it. The config flow only uses the access token from the login
-  itself and never refreshes.
+  written over it, and when the older token was refused, that does not ask
+  for another login. The config flow only uses the access token from the
+  login itself and never refreshes.
 - The access token is cached until a minute before `expires_in`. A request
   that gets 401/403 on a token older than five minutes refreshes once and retries
   once; a 401 on a younger token is reported without spending another refresh.

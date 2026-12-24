@@ -471,17 +471,18 @@ class FeederTokenOwner:
             failure = CloudAuthError("HomeID refresh token was rejected")
         finally:
             await cloud.close()
+        entry = self._hass.config_entries.async_get_entry(self._entry_id)
+        if entry is None or entry.data.get(CONF_CLOUD_REFRESH_TOKEN) != refresh:
+            # Removed, or a reauth stored a newer login meanwhile. That login
+            # wins: never overwrite it with this older chain's rotation, nor
+            # ask for another because the older token was refused.
+            raise CloudConnectionError("HomeID login changed during refresh")
         if failure is not None:
             raise failure
 
         rotated = tokens.get("refresh_token")
         if not isinstance(rotated, str) or not rotated:
             rotated = refresh
-        entry = self._hass.config_entries.async_get_entry(self._entry_id)
-        if entry is None or entry.data.get(CONF_CLOUD_REFRESH_TOKEN) != refresh:
-            # Removed, or a reauth stored a newer login meanwhile. That login
-            # wins: never overwrite it with this older chain's rotation.
-            raise CloudConnectionError("HomeID login changed during refresh")
         if rotated != refresh:
             # Persist before anything can use the new access token.
             self._hass.config_entries.async_update_entry(

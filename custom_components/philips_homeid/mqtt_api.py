@@ -1067,7 +1067,7 @@ class PhilipsMQTTClient:
                         self._cancel_port_queue()
                         self.connect(access_token, signature)
                     _LOGGER.info("MQTT reconnected successfully")
-                    return
+                    break
                 except MqttCredentialsRejected as err:
                     # The account itself is the problem; the caller has asked
                     # the user to re-authenticate. Backing off would only hide
@@ -1086,6 +1086,9 @@ class PhilipsMQTTClient:
                     )
         finally:
             self.release_reconnect()
+        # A link that dropped again before the release found the reconnect
+        # still owned and started none, so nothing else would bring it back.
+        self.start_reconnect()
 
     def start_reconnect(self) -> None:
         """Start the reactive reconnect loop if disconnected and idle.

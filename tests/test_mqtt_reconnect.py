@@ -38,7 +38,11 @@ def _client(credential_refresh):
     client._connect_time = 0.0
     client._reconnect_delay = 1.0
     client._teardown_client = MagicMock()
-    client.connect = MagicMock()
+    client._client = None
+    # A link that comes up reports itself connected, as on_connect does.
+    client.connect = MagicMock(
+        side_effect=lambda *_: setattr(client, "_connected", True)
+    )
     # Reconnect cancels the getPort queue for the dropped session.
     client._port_queue = deque()
     client._inflight_port = None
@@ -175,3 +179,35 @@ def test_time_spent_disconnected_does_not_count_as_a_lasting_link():
 def test_a_silent_link_is_noticed_before_it_counts_as_lasting():
     """paho drops a link that stopped answering after two keepalives."""
     assert MQTT_STABLE_TIME > 3 * MQTT_KEEPALIVE
+
+
+def test_a_drop_while_the_reconnect_ends_is_not_missed():
+    """on_disconnect starts nothing while the loop still owns the reconnect,
+    so the loop has to look again once it has let go.
+    """
+    client = _client(lambda: ("token", "sig"))
+    restored = threading.Event()
+
+    def connect(*_):
+        client._connected = True
+        if client.connect.call_count == 1:
+            client._on_disconnect(client._client, None, None, "Unspecified error")
+        else:
+            restored.set()
+
+    client.connect = MagicMock(side_effect=connect)
+    client._reconnect_with_backoff()
+
+    assert restored.wait(5)
+    assert client._connected
+    assert client.connect.call_count == 2
+
+
+def test_no_reconnect_follows_a_disconnect():
+    client = _client(lambda: ("token", "sig"))
+    client.connect = MagicMock(side_effect=lambda *_: client._stop.set())
+
+    client._reconnect_with_backoff()
+
+    assert client.connect.call_count == 1
+    assert client._reconnecting is False

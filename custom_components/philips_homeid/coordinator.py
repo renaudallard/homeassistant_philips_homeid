@@ -42,6 +42,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
+from .cloud_tokens import async_renew_tokens
 from .const import (
     ACTIVE_SCAN_INTERVAL,
     AIRFRYER_ACTION_TIME_MAX_HOURS,
@@ -57,7 +58,6 @@ from .const import (
     CONF_MY_PRESETS,
     CONF_MY_PRESETS_FETCHED,
     CONF_MY_PRESETS_LANGUAGE,
-    CONF_OAUTH_CLIENT,
     CONF_PLATFORM_REST_URL,
     CONF_RECIPE_CACHE,
     CONF_RECIPE_LANGUAGE,
@@ -69,7 +69,6 @@ from .const import (
     FUSION_ACTIVE_HEARTBEAT_INTERVAL,
     FUSION_HEARTBEAT_INTERVAL,
     KEEP_WARM_DEFAULT_TEMP_C,
-    OAUTH_CLIENT_HOMEID,
     OTA_JOBS_POLL_INTERVAL,
     OTA_UPDATE_KEY,
     RITA_BUILTIN_DRINK_OFFSET,
@@ -217,12 +216,8 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         # rather than blocking the entity update path.
         self._espresso_brew_task: asyncio.Task[None] | None = None
         # Every background task this coordinator starts, so unload can stop
-        # them all. They write back to the config entry and serialise on
-        # _token_lock, which is per coordinator, so one that outlives its
-        # coordinator would race the reloaded one over the refresh token.
+        # them all. They write back to the config entry.
         self._background_tasks: set[asyncio.Task[None]] = set()
-        # Lock to prevent simultaneous token refreshes (recipe fetch vs MQTT reconnect)
-        self._token_lock: asyncio.Lock = asyncio.Lock()
         self._catalog_fetch_running: bool = False
         # Snapshot of entry.options used by the update listener to skip
         # reloads triggered by data-only entry updates (recipe cache, etc.).
@@ -1620,23 +1615,21 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         self.mqtt_client._refreshing = True
         token_rejected = False
         try:
-            async with self._token_lock:
-                refresh_token = self.config_entry.data.get(CONF_CLOUD_REFRESH_TOKEN, "")
-                if not refresh_token:
-                    return
-                tokens = await asyncio.shield(self._refresh_cloud_tokens(refresh_token))
-                access_token = tokens.get("access_token", "")
-                cloud_api = PhilipsCloudAPI()
-                try:
-                    sig = await cloud_api.get_mqtt_signature(
-                        access_token,
-                        self.config_entry.data.get(CONF_PLATFORM_REST_URL, ""),
-                        self.config_entry.data.get(CONF_TENANT, ""),
-                    )
-                    signature = sig.get("signature", "")
-                finally:
-                    await cloud_api.close()
-            # Blocking connect in executor (not holding the lock)
+            if not self.config_entry.data.get(CONF_CLOUD_REFRESH_TOKEN):
+                return
+            tokens = await async_renew_tokens(self.hass, self.config_entry)
+            access_token = tokens.get("access_token", "")
+            cloud_api = PhilipsCloudAPI()
+            try:
+                sig = await cloud_api.get_mqtt_signature(
+                    access_token,
+                    self.config_entry.data.get(CONF_PLATFORM_REST_URL, ""),
+                    self.config_entry.data.get(CONF_TENANT, ""),
+                )
+                signature = sig.get("signature", "")
+            finally:
+                await cloud_api.close()
+            # Blocking connect in executor
             await self.hass.async_add_executor_job(
                 self.mqtt_client._do_reconnect, access_token, signature
             )
@@ -1723,42 +1716,12 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             self._pending_recipe_fetch = recipe_id
             self._create_tracked_task(self._fetch_and_inject_recipe(recipe_id))
 
-    async def _refresh_cloud_tokens(self, refresh_token: str) -> dict[str, Any]:
-        """Refresh the cloud tokens, persisting a rotated refresh token.
-
-        Owns its own session so a caller can shield the whole exchange. The
-        cloud hands back a new refresh token as part of it and retires the one
-        we sent, so a cancel landing between the response and the write would
-        leave the entry holding a dead token, and re-login would be the only
-        way back. Unload cancels the tasks that call this.
-        """
-        from .cloud_api import PhilipsCloudAPI
-
-        cloud_api = PhilipsCloudAPI()
-        try:
-            client = self.config_entry.data.get(CONF_OAUTH_CLIENT, OAUTH_CLIENT_HOMEID)
-            tokens = await cloud_api.refresh_tokens(refresh_token, client)
-            new_refresh = tokens.get("refresh_token", refresh_token)
-            if new_refresh != refresh_token:
-                new_data = {
-                    **self.config_entry.data,
-                    CONF_CLOUD_REFRESH_TOKEN: new_refresh,
-                }
-                self.hass.config_entries.async_update_entry(
-                    self.config_entry, data=new_data
-                )
-            return tokens
-        finally:
-            await cloud_api.close()
-
     async def _get_access_token(self) -> str | None:
-        """Get a fresh access token, coordinated with MQTT credential refresh."""
-        async with self._token_lock:
-            refresh_token = self.config_entry.data.get(CONF_CLOUD_REFRESH_TOKEN, "")
-            if not refresh_token:
-                return None
-            tokens = await asyncio.shield(self._refresh_cloud_tokens(refresh_token))
-            return tokens.get("access_token", "")
+        """Get a fresh access token, None when the entry has no cloud login."""
+        if not self.config_entry.data.get(CONF_CLOUD_REFRESH_TOKEN):
+            return None
+        tokens = await async_renew_tokens(self.hass, self.config_entry)
+        return tokens.get("access_token", "")
 
     def _schedule_recipe_cache_persist(self) -> None:
         """Debounce recipe-cache persistence to one write per ~5s window.
@@ -2372,9 +2335,7 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
     def cancel_background_tasks(self) -> None:
         """Cancel every background task still in flight.
 
-        Called from unload so nothing writes to a half-unloaded entry, and so
-        a task from the old coordinator cannot refresh the cloud token
-        alongside the one that replaces it.
+        Called from unload so nothing writes to a half-unloaded entry.
         """
         for task in list(self._background_tasks):
             if not task.done():

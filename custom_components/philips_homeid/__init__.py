@@ -37,6 +37,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
+from .cloud_tokens import async_forget_entry, async_renew_tokens, async_watch_stop
 from .const import (
     CONF_AIRFRYER_PORT,
     CONF_CLIENT_ID,
@@ -48,7 +49,6 @@ from .const import (
     CONF_IS_FUSION,
     CONF_MODEL,
     CONF_MQTT_HOST,
-    CONF_OAUTH_CLIENT,
     CONF_PLATFORM_REST_URL,
     CONF_TENANT,
     CONF_THING_NAME,
@@ -58,7 +58,6 @@ from .const import (
     FUSION_PLATFORM_REST_URL,
     FUSION_PORT_RETRY_INTERVAL,
     FUSION_TENANT,
-    OAUTH_CLIENT_HOMEID,
 )
 from .coordinator import PhilipsHomeIDCoordinator
 from .feeder_schedule import async_setup_schedule_services
@@ -84,7 +83,8 @@ PLATFORMS: list[Platform] = [
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register the integration's actions once, whatever entries load."""
+    """Register the stop watch and the actions once, whatever entries load."""
+    async_watch_stop(hass)
     async_setup_services(hass)
     async_setup_schedule_services(hass)
     return True
@@ -111,12 +111,10 @@ async def _async_setup_fusion_entry(hass: HomeAssistant, entry: ConfigEntry) -> 
     tenant = entry.data.get(CONF_TENANT, FUSION_TENANT)
     mqtt_host = entry.data.get(CONF_MQTT_HOST, FUSION_MQTT_HOST)
     platform_rest_url = entry.data.get(CONF_PLATFORM_REST_URL, FUSION_PLATFORM_REST_URL)
-    refresh_token = entry.data.get(CONF_CLOUD_REFRESH_TOKEN, "")
-    oauth_client = entry.data.get(CONF_OAUTH_CLIENT, OAUTH_CLIENT_HOMEID)
     model = entry.data.get(CONF_MODEL, "")
     cpp_id = entry.data.get(CONF_CPP_ID, "")
 
-    if not thing_name or not refresh_token:
+    if not thing_name or not entry.data.get(CONF_CLOUD_REFRESH_TOKEN):
         _LOGGER.error("FUSION device missing thing_name or refresh_token")
         return False
 
@@ -124,12 +122,8 @@ async def _async_setup_fusion_entry(hass: HomeAssistant, entry: ConfigEntry) -> 
     # APK uses Gigya CDC tokens for DaConnect MQTT (confirmed 2026-03-27).
     cloud_api = PhilipsCloudAPI()
     try:
-        tokens = await cloud_api.refresh_tokens(refresh_token, oauth_client)
+        tokens = await async_renew_tokens(hass, entry)
         access_token = tokens["access_token"]
-        new_refresh = tokens.get("refresh_token", refresh_token)
-        if new_refresh != refresh_token:
-            new_data = {**entry.data, CONF_CLOUD_REFRESH_TOKEN: new_refresh}
-            hass.config_entries.async_update_entry(entry, data=new_data)
 
         # APK gets MQTT userId from POST /user/self/get-id with the id_token.
         # The Custom Authorizer IoT policy expects this as the client ID prefix
@@ -198,25 +192,13 @@ async def _async_setup_fusion_entry(hass: HomeAssistant, entry: ConfigEntry) -> 
             raise RuntimeError("HA is stopping; aborting MQTT credential refresh")
 
         async def _do_refresh() -> tuple[str, str]:
-            # Use coordinator's token lock to prevent race with recipe fetch
-            async with coordinator._token_lock:
-                api = PhilipsCloudAPI()
-                try:
-                    rt = entry.data.get(CONF_CLOUD_REFRESH_TOKEN, "")
-                    client = entry.data.get(CONF_OAUTH_CLIENT, OAUTH_CLIENT_HOMEID)
-                    toks = await api.refresh_tokens(rt, client)
-                    new_rt = toks.get("refresh_token", rt)
-                    if new_rt != rt:
-                        new_data = {
-                            **entry.data,
-                            CONF_CLOUD_REFRESH_TOKEN: new_rt,
-                        }
-                        hass.config_entries.async_update_entry(entry, data=new_data)
-                    at = toks["access_token"]
-                    sig = await api.get_mqtt_signature(at, platform_rest_url, tenant)
-                    return at, sig.get("signature", "")
-                finally:
-                    await api.close()
+            at = (await async_renew_tokens(hass, entry))["access_token"]
+            api = PhilipsCloudAPI()
+            try:
+                sig = await api.get_mqtt_signature(at, platform_rest_url, tenant)
+                return at, sig.get("signature", "")
+            finally:
+                await api.close()
 
         future = _asyncio.run_coroutine_threadsafe(_do_refresh(), hass.loop)
         # Keep the timeout short so a hung loop (e.g. shutdown started after
@@ -592,9 +574,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator = hass.data[DOMAIN].pop(entry.entry_id, None)
     if coordinator is not None:
         # Stop every background task before tearing down: they write back to
-        # the entry, and the cloud fetches serialise on a per-coordinator
-        # token lock, so one left running would refresh the token alongside
-        # the coordinator that replaces it on a reload.
+        # the entry.
         coordinator.cancel_background_tasks()
         if coordinator.mqtt_client:
             try:
@@ -610,7 +590,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Forget a removed feeder's cached access token and back-off."""
+    """Forget what is kept in memory for a removed entry's cloud login."""
+    async_forget_entry(hass, entry.entry_id)
     if entry.data.get(CONF_IS_FEEDER):
         from .feeder_api import FeederTokenOwner
 

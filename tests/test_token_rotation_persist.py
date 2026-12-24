@@ -1,81 +1,310 @@
-"""Tests that a rotated cloud refresh token survives an unload."""
+"""Tests that a rotated cloud refresh token is never lost or sent twice."""
 
 import asyncio
+import gc
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from homeassistant.const import (
+    EVENT_HOMEASSISTANT_FINAL_WRITE,
+    EVENT_HOMEASSISTANT_STOP,
+)
+from homeassistant.core import CoreState, HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady
 
+import custom_components.philips_homeid as integration
 import custom_components.philips_homeid.cloud_api as cloud_api_mod
+from custom_components.philips_homeid import async_remove_entry
+from custom_components.philips_homeid.cloud_api import (
+    CloudAuthError,
+    CloudConnectionError,
+)
+from custom_components.philips_homeid.cloud_tokens import (
+    async_forget_entry,
+    async_renew_tokens,
+    async_watch_stop,
+)
 from custom_components.philips_homeid.const import CONF_CLOUD_REFRESH_TOKEN
 from custom_components.philips_homeid.coordinator import PhilipsHomeIDCoordinator
 
 
+class Cloud:
+    """A cloud whose refresh tokens work once, slow enough to be interrupted."""
+
+    def __init__(self):
+        self.live = "T0"
+        self.count = 0
+
+    async def refresh_tokens(self, refresh_token, client="homeid"):
+        await asyncio.sleep(0.02)
+        if refresh_token != self.live:
+            raise CloudAuthError("Token refresh rejected")
+        self.count += 1
+        self.live = f"T{self.count}"
+        await asyncio.sleep(0.02)
+        return {
+            "access_token": f"at{self.count}",
+            "id_token": "id",
+            "refresh_token": self.live,
+        }
+
+    async def close(self):
+        return None
+
+
 @pytest.fixture
-def rotating_cloud(monkeypatch):
-    """A cloud that rotates the refresh token, slowly enough to be cancelled."""
-
-    class FakeAPI:
-        async def refresh_tokens(self, refresh_token, client="homeid"):
-            await asyncio.sleep(0.05)
-            return {"access_token": "at", "refresh_token": "NEW"}
-
-        async def close(self):
-            return None
-
-    monkeypatch.setattr(cloud_api_mod, "PhilipsCloudAPI", FakeAPI)
+def cloud(monkeypatch):
+    server = Cloud()
+    monkeypatch.setattr(cloud_api_mod, "PhilipsCloudAPI", lambda: server)
+    return server
 
 
-def _coordinator(persisted):
-    coordinator = PhilipsHomeIDCoordinator.__new__(PhilipsHomeIDCoordinator)
-    coordinator._token_lock = asyncio.Lock()
-    coordinator.config_entry = SimpleNamespace(data={CONF_CLOUD_REFRESH_TOKEN: "OLD"})
-    coordinator._background_tasks = set()
-    coordinator.hass = MagicMock()
-    coordinator.hass.config_entries.async_update_entry = lambda entry, data: (
-        persisted.update(data)
-    )
-    coordinator.hass.async_create_task = lambda coro: (
+def _hass():
+    hass = MagicMock(data={})
+
+    def update_entry(entry, data):
+        entry.data = data
+
+    hass.async_create_task = lambda coro, name=None: (
         asyncio.get_running_loop().create_task(coro)
     )
+    hass.config_entries.async_update_entry = update_entry
+    # A mock would keep the listener, and with it the task, alive.
+    hass.bus.async_listen = lambda *_: lambda: None
+    return hass
+
+
+def _entry(**data):
+    return SimpleNamespace(
+        entry_id="e1", data={CONF_CLOUD_REFRESH_TOKEN: "T0", "model": "HD9285", **data}
+    )
+
+
+def _coordinator(hass, entry):
+    coordinator = PhilipsHomeIDCoordinator.__new__(PhilipsHomeIDCoordinator)
+    coordinator.config_entry = entry
+    coordinator._background_tasks = set()
+    coordinator.hass = hass
     return coordinator
 
 
 @pytest.mark.asyncio
-async def test_a_rotated_token_is_kept_when_unload_cancels_the_refresh(rotating_cloud):
+async def test_a_rotated_token_is_kept_when_unload_cancels_the_refresh(cloud):
     """Unload cancels the cloud fetches, and the cloud retires the token it
     replaces. A cancel landing between the response and the write would leave
     the entry holding a dead token, and the user would have to log in again.
     """
-    persisted = {}
-    coordinator = _coordinator(persisted)
+    entry = _entry()
+    coordinator = _coordinator(_hass(), entry)
 
     task = coordinator._create_tracked_task(coordinator._get_access_token())
-    await asyncio.sleep(0.01)
+    await asyncio.sleep(0.03)
     coordinator.cancel_background_tasks()
-    try:
+    with pytest.raises(asyncio.CancelledError):
         await task
-    except asyncio.CancelledError:
-        pass
-    await asyncio.sleep(0.15)
+    await asyncio.sleep(0.05)
 
-    assert persisted.get(CONF_CLOUD_REFRESH_TOKEN) == "NEW"
-
-
-@pytest.mark.asyncio
-async def test_an_uninterrupted_refresh_still_persists_and_returns(rotating_cloud):
-    persisted = {}
-    coordinator = _coordinator(persisted)
-
-    access_token = await coordinator._get_access_token()
-
-    assert access_token == "at"
-    assert persisted.get(CONF_CLOUD_REFRESH_TOKEN) == "NEW"
+    assert entry.data[CONF_CLOUD_REFRESH_TOKEN] == cloud.live == "T1"
+    assert entry.data["model"] == "HD9285"
 
 
 @pytest.mark.asyncio
-async def test_no_refresh_token_returns_none(rotating_cloud):
-    coordinator = _coordinator({})
-    coordinator.config_entry = SimpleNamespace(data={})
+@pytest.mark.parametrize("cancelled", [False, True])
+async def test_stopping_home_assistant_waits_for_a_running_renewal(
+    cloud, tmp_path, cancelled
+):
+    """The retired token must not be what the final write stores.
 
-    assert await coordinator._get_access_token() is None
+    Uses the real shutdown, which does not wait for tasks that were already
+    running. The caller is either the MQTT thread's, unknown to Home
+    Assistant, or a setup retry, which it cancels.
+    """
+    hass = HomeAssistant(str(tmp_path))
+    hass.set_state(CoreState.running)
+    async_watch_stop(hass)
+    entry, written = _entry(), []
+    hass.config_entries = _hass().config_entries
+    hass.config_entries.async_get_entry.return_value = entry
+
+    async def final_write(_event):
+        written.append(entry.data[CONF_CLOUD_REFRESH_TOKEN])
+
+    hass.bus.async_listen(EVENT_HOMEASSISTANT_FINAL_WRITE, final_write)
+    renewal = async_renew_tokens(hass, entry)
+    if cancelled:
+        caller = hass.async_create_background_task(renewal, "setup retry")
+    else:
+        caller = asyncio.get_running_loop().create_task(renewal)
+    await asyncio.sleep(0.03)
+    assert cloud.live == "T1"
+
+    await hass.async_stop()
+    await asyncio.gather(caller, return_exceptions=True)
+
+    assert written == ["T1"]
+    assert EVENT_HOMEASSISTANT_STOP not in hass.bus.async_listeners()
+
+
+@pytest.mark.asyncio
+async def test_simultaneous_renewals_never_send_the_same_token(cloud):
+    """A reload renews while the coordinator it replaces still is."""
+    hass, entry = _hass(), _entry()
+
+    replies = await asyncio.gather(*(async_renew_tokens(hass, entry) for _ in range(5)))
+
+    assert [reply["access_token"] for reply in replies] == [
+        f"at{n}" for n in range(1, 6)
+    ]
+    assert entry.data[CONF_CLOUD_REFRESH_TOKEN] == cloud.live == "T5"
+
+
+@pytest.mark.asyncio
+async def test_no_token_is_spent_once_home_assistant_is_stopping(cloud, tmp_path):
+    """Nor after the final write, when is_stopping is false again."""
+    hass, entry = HomeAssistant(str(tmp_path)), _entry()
+    hass.set_state(CoreState.running)
+    hass.config_entries = _hass().config_entries
+    await integration.async_setup(hass, {})
+    await hass.async_stop()
+    assert not hass.is_stopping
+
+    with pytest.raises(CloudConnectionError):
+        await async_renew_tokens(hass, entry)
+
+    assert cloud.count == 0
+
+
+@pytest.mark.asyncio
+async def test_a_login_made_during_the_renewal_wins(cloud):
+    hass, entry = _hass(), _entry()
+
+    caller = asyncio.get_running_loop().create_task(async_renew_tokens(hass, entry))
+    await asyncio.sleep(0.03)
+    entry.data = {**entry.data, CONF_CLOUD_REFRESH_TOKEN: "LOGIN"}
+    with pytest.raises(CloudConnectionError):
+        await caller
+
+    assert entry.data[CONF_CLOUD_REFRESH_TOKEN] == "LOGIN"
+
+
+@pytest.mark.asyncio
+async def test_a_removed_entry_is_not_written(cloud):
+    hass, entry = _hass(), _entry()
+    hass.config_entries.async_get_entry.return_value = None
+
+    with pytest.raises(CloudConnectionError):
+        await async_renew_tokens(hass, entry)
+    async_forget_entry(hass, entry.entry_id)
+
+    assert entry.data[CONF_CLOUD_REFRESH_TOKEN] == "T0"
+    assert not any(hass.data.values())
+
+
+@pytest.mark.asyncio
+async def test_removing_the_entry_forgets_its_lock(cloud):
+    hass, entry = _hass(), _entry()
+    await async_renew_tokens(hass, entry)
+
+    await async_remove_entry(hass, entry)
+
+    assert not any(hass.data.values())
+
+
+@pytest.mark.asyncio
+async def test_cancelled_callers_still_waiting_spend_nothing(cloud):
+    """The setup after a reload must not wait behind fetches unload cancelled."""
+    hass, entry = _hass(), _entry()
+    callers = [
+        asyncio.get_running_loop().create_task(async_renew_tokens(hass, entry))
+        for _ in range(5)
+    ]
+    await asyncio.sleep(0.01)
+    for caller in callers:
+        caller.cancel()
+
+    assert (await async_renew_tokens(hass, entry))["access_token"] == "at2"
+    assert entry.data[CONF_CLOUD_REFRESH_TOKEN] == cloud.live == "T2"
+
+
+@pytest.mark.asyncio
+async def test_a_failed_renewal_nobody_waits_for_logs_nothing(cloud):
+    hass, entry = _hass(), _entry(**{CONF_CLOUD_REFRESH_TOKEN: "DEAD"})
+    logged = []
+    loop = asyncio.get_running_loop()
+    loop.set_exception_handler(lambda _loop, context: logged.append(context))
+
+    caller = loop.create_task(async_renew_tokens(hass, entry))
+    await asyncio.sleep(0.01)
+    caller.cancel()
+    await asyncio.sleep(0.05)
+    # asyncio reports an unread error when the task goes away.
+    del caller
+    gc.collect()
+
+    assert logged == []
+
+
+@pytest.mark.asyncio
+async def test_the_proactive_reconnect_uses_the_renewed_token(cloud):
+    cloud.get_mqtt_signature = AsyncMock(return_value={"signature": "s"})
+    entry = _entry()
+    coordinator = _coordinator(_hass(), entry)
+    coordinator.hass.async_add_executor_job = AsyncMock()
+    coordinator.mqtt_client = MagicMock(connected=True)
+
+    await coordinator._proactive_mqtt_refresh()
+
+    coordinator.hass.async_add_executor_job.assert_awaited_once_with(
+        coordinator.mqtt_client._do_reconnect, "at1", "s"
+    )
+    assert entry.data[CONF_CLOUD_REFRESH_TOKEN] == cloud.live == "T1"
+
+
+@pytest.mark.asyncio
+async def test_the_mqtt_reconnect_renews_through_the_entry(cloud, monkeypatch):
+    """The credentials callable runs on the MQTT thread."""
+    made = []
+
+    def client(credential_refresh, **kwargs):
+        made.append(credential_refresh)
+        return MagicMock(connect=MagicMock(side_effect=OSError))
+
+    monkeypatch.setattr(integration, "PhilipsMQTTClient", client)
+    monkeypatch.setattr(integration, "PhilipsHomeIDCoordinator", MagicMock())
+    cloud.get_mqtt_user_id = AsyncMock(return_value="u")
+    cloud.get_mqtt_signature = AsyncMock(return_value={"signature": "s"})
+    loop = asyncio.get_running_loop()
+    hass, entry = _hass(), _entry(thing_name="da-x", is_fusion=True)
+    hass.loop, hass.is_stopping = loop, False
+    hass.async_add_executor_job = lambda func, *args: loop.run_in_executor(
+        None, func, *args
+    )
+    entry.title = "x"
+    with pytest.raises(ConfigEntryNotReady):
+        await integration.async_setup_entry(hass, entry)
+
+    renewals = await asyncio.gather(
+        async_renew_tokens(hass, entry), loop.run_in_executor(None, made[0])
+    )
+
+    assert renewals[1] == ("at3", "s")
+    assert entry.data[CONF_CLOUD_REFRESH_TOKEN] == cloud.live == "T3"
+
+
+@pytest.mark.asyncio
+async def test_a_failed_renewal_does_not_block_the_next(cloud):
+    hass, entry = _hass(), _entry(**{CONF_CLOUD_REFRESH_TOKEN: "DEAD"})
+    with pytest.raises(CloudAuthError):
+        await async_renew_tokens(hass, entry)
+
+    entry.data = {**entry.data, CONF_CLOUD_REFRESH_TOKEN: "T0"}
+    assert (await async_renew_tokens(hass, entry))["access_token"] == "at1"
+
+
+@pytest.mark.asyncio
+async def test_no_refresh_token_returns_none(cloud):
+    entry = _entry(**{CONF_CLOUD_REFRESH_TOKEN: ""})
+
+    assert await _coordinator(_hass(), entry)._get_access_token() is None
+    assert cloud.count == 0

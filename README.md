@@ -688,7 +688,7 @@ The integration automatically detects FUSION devices during setup. When a device
 **Token management:**
 - OIDC access tokens expire after 1 hour; the integration proactively refreshes them before expiry to avoid disconnects
 - Entities stay available during token refresh (no flickering)
-- Token refresh is synchronized with a lock to prevent race conditions between MQTT reconnection and recipe fetching
+- Only one token refresh runs at a time for each device, across reloads too, and Home Assistant waits for a running one before it stops
 
 **Firmware state (read-only):**
 - The device shadow reports an OTA state, surfaced as the "Firmware Update State" diagnostic sensor

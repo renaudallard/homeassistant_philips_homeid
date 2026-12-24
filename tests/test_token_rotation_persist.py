@@ -370,6 +370,64 @@ async def test_only_the_connection_in_use_asks_for_a_login(
     coordinator.mqtt_client.start_reconnect.assert_not_called()
 
 
+def _local_coordinator(entry):
+    """The coordinator of an airfryer on the local network."""
+    coordinator = _coordinator(_hass(), entry)
+    coordinator.hass.config.language = "en"
+    coordinator.mqtt_client, coordinator._is_fusion = None, False
+    coordinator.device_info = MagicMock(cpp_id="x", serial_number="")
+    entry.state = ConfigEntryState.LOADED
+    entry.async_start_reauth = MagicMock()
+    return coordinator
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("error", "fusion", "state", "asks"),
+    [
+        (CloudAuthError, False, ConfigEntryState.LOADED, True),
+        (CloudAuthError, False, ConfigEntryState.SETUP_IN_PROGRESS, True),
+        # The user has just logged in again, or disabled the entry.
+        (CloudAuthError, False, ConfigEntryState.UNLOAD_IN_PROGRESS, False),
+        (CloudAuthError, False, ConfigEntryState.NOT_LOADED, False),
+        (CloudConnectionError, False, ConfigEntryState.LOADED, False),
+        # A cloud device's connection asks.
+        (CloudAuthError, True, ConfigEntryState.LOADED, False),
+    ],
+)
+async def test_a_local_device_asks_for_a_login_when_its_own_is_refused(
+    cloud, error, fusion, state, asks
+):
+    entry = _entry()
+    coordinator = _local_coordinator(entry)
+    if fusion:
+        coordinator.mqtt_client = MagicMock(stopped=False)
+        coordinator._is_fusion = True
+    entry.state = state
+    cloud.refresh_tokens = AsyncMock(side_effect=error("HTTP 400"))
+
+    with pytest.raises(error):
+        await coordinator._get_access_token()
+
+    assert entry.async_start_reauth.called is asks
+
+
+@pytest.mark.asyncio
+async def test_a_refused_page_is_not_a_refused_login(cloud):
+    """Some accounts get a 401 for the appliance list with a login that works.
+
+    Asking for another one would never end: it gets the same answer.
+    """
+    entry = _entry()
+    coordinator = _local_coordinator(entry)
+    cloud.get_appliances_via_homeid = AsyncMock(side_effect=CloudAuthError("HTTP 401"))
+
+    await coordinator._populate_my_presets()
+
+    cloud.get_appliances_via_homeid.assert_awaited_once()
+    entry.async_start_reauth.assert_not_called()
+
+
 @pytest.mark.asyncio
 async def test_a_failed_renewal_does_not_block_the_next(cloud):
     hass, entry = _hass(), _entry(**{CONF_CLOUD_REFRESH_TOKEN: "DEAD"})

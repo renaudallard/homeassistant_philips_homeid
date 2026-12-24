@@ -1602,16 +1602,17 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
     # --- Recipe cache ---
 
     def async_ask_login(self) -> None:
-        """Ask the user to log in again, unless this connection is replaced.
+        """Ask the user to log in again, unless this coordinator is done with.
 
-        A login ends with a reload, which stops this connection. What the
-        cloud still answers to it says nothing about the new login, and the
-        next connection asks by itself when that one is refused.
+        A login ends with a reload, which builds a new coordinator. What the
+        cloud still answers to this one says nothing about the new login, and
+        the new one asks by itself when that login is refused.
         """
-        assert self.mqtt_client is not None
-        if (
-            self.mqtt_client.stopped
-            or self.config_entry.state is ConfigEntryState.UNLOAD_IN_PROGRESS
+        if self.mqtt_client is not None and self.mqtt_client.stopped:
+            return
+        if self.config_entry.state not in (
+            ConfigEntryState.SETUP_IN_PROGRESS,
+            ConfigEntryState.LOADED,
         ):
             return
         self.config_entry.async_start_reauth(self.hass)
@@ -1732,10 +1733,24 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             self._create_tracked_task(self._fetch_and_inject_recipe(recipe_id))
 
     async def _get_access_token(self) -> str | None:
-        """Get a fresh access token, None when the entry has no cloud login."""
+        """Get a fresh access token, None when the entry has no cloud login.
+
+        When the cloud refuses the login, the connection of a cloud device
+        asks for a new one. A local device has no such connection: it asks
+        here.
+        """
+        from .cloud_api import CloudAuthError, CloudConnectionError
+
         if not self.config_entry.data.get(CONF_CLOUD_REFRESH_TOKEN):
             return None
-        tokens = await async_renew_tokens(self.hass, self.config_entry)
+        try:
+            tokens = await async_renew_tokens(self.hass, self.config_entry)
+        except CloudConnectionError:
+            raise
+        except CloudAuthError:
+            if not self._is_fusion:
+                self.async_ask_login()
+            raise
         return tokens.get("access_token", "")
 
     def _schedule_recipe_cache_persist(self) -> None:

@@ -703,6 +703,7 @@ The integration automatically detects FUSION devices during setup. When a device
 - Cache auto-invalidates when the HA language changes
 - For airfryers, the full built-in AutoCook catalog is fetched once (on first startup after cloud login) and kept in the persistent cache, so recipe names appear immediately without waiting for the first cook
 - A "Refresh Recipes" button allows manual re-fetch of the catalog, the active recipe and the custom presets; for local-only devices, pressing it triggers a one-time cloud login (email + OTP) to get tokens
+- If the cloud refuses the login of a local device, Home Assistant asks you to log in again the next time a name or preset has to be fetched; the device itself keeps working without it
 
 **My Presets (custom presets):**
 - Custom presets created in the Philips HomeID app live in the cloud account, not on the device, so a cloud login is required

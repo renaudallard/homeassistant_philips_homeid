@@ -17,6 +17,7 @@ from homeassistant.exceptions import ConfigEntryNotReady
 
 import custom_components.philips_homeid as integration
 import custom_components.philips_homeid.cloud_api as cloud_api_mod
+import custom_components.philips_homeid.coordinator as coordinator_mod
 from custom_components.philips_homeid import async_remove_entry
 from custom_components.philips_homeid.cloud_api import (
     CloudAuthError,
@@ -666,6 +667,56 @@ async def test_only_refresh_recipes_drops_names_the_catalog_does_not_have(cloud)
 
     assert await coordinator.async_refresh_recipe_cache() is True
     assert entry.data["recipe_cache"] == catalog
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("language", "names"),
+    [("en", {"1": "Fries", "c1": "Granola"}), ("nl", {"1": "Friet", "c1": "Granola"})],
+)
+async def test_a_name_looked_up_does_not_stand_for_the_catalog(
+    cloud, monkeypatch, language, names
+):
+    """The catalog cannot be fetched when the language changes, one name can."""
+    coordinator, entry = _with_recipes(cloud)
+    coordinator.hass.config.language = language
+    cloud.get_autocook_programs = AsyncMock(side_effect=CloudConnectionError)
+    cloud.get_recipe_name = AsyncMock(return_value="Granola")
+    monkeypatch.setattr(coordinator_mod.asyncio, "sleep", AsyncMock())
+
+    await coordinator._populate_autocook_catalog()
+    await coordinator._fetch_and_inject_recipe("c1")
+    await coordinator._recipe_cache_persist_task
+    assert entry.data["recipe_cache"] == {"1": "Fries", "c1": "Granola"}
+
+    # The cloud is back, and a poll asks for what is missing after a while.
+    cloud.get_autocook_programs = AsyncMock(return_value={"1": "Friet"})
+    airfryer = {"recipe_id": "1"}
+    coordinator._state = MagicMock(properties={"airfryer": airfryer})
+    coordinator.async_set_updated_data = MagicMock()
+    coordinator._inject_recipe_name()
+    assert not coordinator._catalog_fetch_running
+    coordinator._catalog_retry_after = 0
+    coordinator._inject_recipe_name()
+    await asyncio.gather(*coordinator._background_tasks)
+    assert entry.data["recipe_cache"] == names
+    assert airfryer["recipeName"] == names["1"]
+
+
+@pytest.mark.asyncio
+async def test_the_catalog_is_stored_in_the_language_it_was_asked_in(cloud):
+    """The language changes while the cloud is answering."""
+    coordinator, entry = _with_recipes(cloud)
+
+    async def get_autocook_programs(_token, _language):
+        coordinator.hass.config.language = "nl"
+        return {"1": "Fries"}
+
+    cloud.get_autocook_programs = get_autocook_programs
+    await coordinator._populate_autocook_catalog()
+
+    assert entry.data["recipe_language"] == "en"
+    assert not coordinator._catalog_fresh
 
 
 @pytest.mark.asyncio

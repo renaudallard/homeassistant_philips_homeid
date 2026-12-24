@@ -1680,6 +1680,15 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         if not token_rejected and not self.mqtt_client.connected:
             self.mqtt_client.start_reconnect()
 
+    @property
+    def _catalog_fresh(self) -> bool:
+        """Whether the stored names hold the catalog in the current language."""
+        data = self.config_entry.data
+        return bool(
+            data.get(CONF_AUTOCOOK_CATALOG_FETCHED)
+            and data.get(CONF_RECIPE_LANGUAGE) == self.hass.config.language
+        )
+
     def _inject_recipe_name(self) -> None:
         """Inject cached recipe name into airfryer state."""
         if not self._state:
@@ -1687,13 +1696,8 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         airfryer = self._state.properties.get("airfryer")
         if not airfryer or not isinstance(airfryer, dict):
             return
-        stored_lang = self.config_entry.data.get(CONF_RECIPE_LANGUAGE, "")
-        catalog_fresh = (
-            self.config_entry.data.get(CONF_AUTOCOOK_CATALOG_FETCHED)
-            and stored_lang == self.hass.config.language
-        )
         if (
-            not catalog_fresh
+            not self._catalog_fresh
             and not self._catalog_fetch_running
             and time.monotonic() >= self._catalog_retry_after
             and self.config_entry.data.get(CONF_CLOUD_REFRESH_TOKEN)
@@ -1779,6 +1783,8 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
                 **self.config_entry.data,
                 CONF_RECIPE_CACHE: dict(self._recipe_cache),
                 CONF_RECIPE_LANGUAGE: self.hass.config.language,
+                # A catalog in the language used before is still to be fetched.
+                CONF_AUTOCOOK_CATALOG_FETCHED: self._catalog_fresh,
             }
             self.hass.config_entries.async_update_entry(
                 self.config_entry, data=new_data
@@ -1848,11 +1854,10 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             access_token = await self._get_access_token()
             if not access_token:
                 return False
+            language = self.hass.config.language
             cloud_api = PhilipsCloudAPI()
             try:
-                programs = await cloud_api.get_autocook_programs(
-                    access_token, self.hass.config.language
-                )
+                programs = await cloud_api.get_autocook_programs(access_token, language)
             finally:
                 await cloud_api.close()
             if replace and programs:
@@ -1862,7 +1867,7 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             new_data = {
                 **self.config_entry.data,
                 CONF_RECIPE_CACHE: dict(self._recipe_cache),
-                CONF_RECIPE_LANGUAGE: self.hass.config.language,
+                CONF_RECIPE_LANGUAGE: language,
                 CONF_AUTOCOOK_CATALOG_FETCHED: True,
             }
             self.hass.config_entries.async_update_entry(

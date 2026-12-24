@@ -214,7 +214,7 @@ async def _async_setup_fusion_entry(hass: HomeAssistant, entry: ConfigEntry) -> 
             # The refresh token is dead (password change, revoked session).
             # Nothing the reconnect loop does can recover it, so ask the user
             # to log in again and let the loop stop.
-            hass.loop.call_soon_threadsafe(entry.async_start_reauth, hass)
+            hass.loop.call_soon_threadsafe(coordinator.async_ask_login)
             raise MqttCredentialsRejected(str(err)) from err
 
     # Create and connect MQTT client

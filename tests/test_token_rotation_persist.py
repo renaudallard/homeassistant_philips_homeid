@@ -2,10 +2,12 @@
 
 import asyncio
 import gc
+import threading
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import (
     EVENT_HOMEASSISTANT_FINAL_WRITE,
     EVENT_HOMEASSISTANT_STOP,
@@ -28,6 +30,7 @@ from custom_components.philips_homeid.cloud_tokens import (
 from custom_components.philips_homeid.const import CONF_CLOUD_REFRESH_TOKEN
 from custom_components.philips_homeid.coordinator import PhilipsHomeIDCoordinator
 from custom_components.philips_homeid.feeder_api import FeederTokenOwner
+from custom_components.philips_homeid.mqtt_api import MqttCredentialsRejected
 
 
 class Cloud:
@@ -49,6 +52,12 @@ class Cloud:
             "id_token": "id",
             "refresh_token": self.live,
         }
+
+    async def get_mqtt_user_id(self, *_):
+        return "u"
+
+    async def get_mqtt_signature(self, *_):
+        return {"signature": "s"}
 
     async def close(self):
         return None
@@ -78,7 +87,9 @@ def _hass():
 
 def _entry(**data):
     return SimpleNamespace(
-        entry_id="e1", data={CONF_CLOUD_REFRESH_TOKEN: "T0", "model": "HD9285", **data}
+        entry_id="e1",
+        title="x",
+        data={CONF_CLOUD_REFRESH_TOKEN: "T0", "model": "HD9285", **data},
     )
 
 
@@ -277,7 +288,6 @@ async def test_a_failed_renewal_nobody_waits_for_logs_nothing(cloud):
 
 @pytest.mark.asyncio
 async def test_the_proactive_reconnect_uses_the_renewed_token(cloud):
-    cloud.get_mqtt_signature = AsyncMock(return_value={"signature": "s"})
     entry = _entry()
     coordinator = _coordinator(_hass(), entry)
     coordinator.hass.async_add_executor_job = AsyncMock()
@@ -291,9 +301,9 @@ async def test_the_proactive_reconnect_uses_the_renewed_token(cloud):
     assert entry.data[CONF_CLOUD_REFRESH_TOKEN] == cloud.live == "T1"
 
 
-@pytest.mark.asyncio
-async def test_the_mqtt_reconnect_renews_through_the_entry(cloud, monkeypatch):
-    """The credentials callable runs on the MQTT thread."""
+async def _mqtt_reconnect(coordinator, monkeypatch):
+    """Set the entry up as far as its MQTT client, and return what that client
+    renews its credentials with, run on a thread as the client does."""
     made = []
 
     def client(credential_refresh, **kwargs):
@@ -301,25 +311,63 @@ async def test_the_mqtt_reconnect_renews_through_the_entry(cloud, monkeypatch):
         return MagicMock(connect=MagicMock(side_effect=OSError))
 
     monkeypatch.setattr(integration, "PhilipsMQTTClient", client)
-    monkeypatch.setattr(integration, "PhilipsHomeIDCoordinator", MagicMock())
-    cloud.get_mqtt_user_id = AsyncMock(return_value="u")
-    cloud.get_mqtt_signature = AsyncMock(return_value={"signature": "s"})
-    loop = asyncio.get_running_loop()
-    hass, entry = _hass(), _entry(thing_name="da-x", is_fusion=True)
+    monkeypatch.setattr(
+        integration, "PhilipsHomeIDCoordinator", MagicMock(return_value=coordinator)
+    )
+    loop, hass = asyncio.get_running_loop(), coordinator.hass
     hass.loop, hass.is_stopping = loop, False
     hass.async_add_executor_job = lambda func, *args: loop.run_in_executor(
         None, func, *args
     )
-    entry.title = "x"
     with pytest.raises(ConfigEntryNotReady):
-        await integration.async_setup_entry(hass, entry)
+        await integration.async_setup_entry(hass, coordinator.config_entry)
+    return lambda: loop.run_in_executor(None, made[0])
 
-    renewals = await asyncio.gather(
-        async_renew_tokens(hass, entry), loop.run_in_executor(None, made[0])
-    )
+
+@pytest.mark.asyncio
+async def test_the_mqtt_reconnect_renews_through_the_entry(cloud, monkeypatch):
+    hass, entry = _hass(), _entry(thing_name="da-x", is_fusion=True)
+    reconnect = await _mqtt_reconnect(_coordinator(hass, entry), monkeypatch)
+
+    renewals = await asyncio.gather(async_renew_tokens(hass, entry), reconnect())
 
     assert renewals[1] == ("at3", "s")
     assert entry.data[CONF_CLOUD_REFRESH_TOKEN] == cloud.live == "T3"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("by_thread", [False, True])
+@pytest.mark.parametrize(
+    ("stopped", "state", "asks"),
+    [
+        (False, ConfigEntryState.LOADED, True),
+        (False, ConfigEntryState.SETUP_IN_PROGRESS, True),
+        # A login unloads the entry, and the client loaded next replaces this.
+        (False, ConfigEntryState.UNLOAD_IN_PROGRESS, False),
+        (True, ConfigEntryState.LOADED, False),
+    ],
+)
+async def test_only_the_connection_in_use_asks_for_a_login(
+    cloud, monkeypatch, by_thread, stopped, state, asks
+):
+    entry = _entry(thing_name="da-x", is_fusion=True)
+    coordinator = _coordinator(_hass(), entry)
+    reconnect = await _mqtt_reconnect(coordinator, monkeypatch)
+    coordinator.mqtt_client = MagicMock(connected=False, stopped=stopped)
+    entry.state = state
+    asked_from = []
+    entry.async_start_reauth = lambda _hass: asked_from.append(threading.get_ident())
+    cloud.get_mqtt_signature = AsyncMock(side_effect=CloudAuthError("HTTP 401"))
+
+    if by_thread:
+        with pytest.raises(MqttCredentialsRejected):
+            await reconnect()
+    else:
+        await coordinator._proactive_mqtt_refresh()
+
+    # Home Assistant opens the login page only from its own thread.
+    assert asked_from == ([threading.get_ident()] if asks else [])
+    coordinator.mqtt_client.start_reconnect.assert_not_called()
 
 
 @pytest.mark.asyncio

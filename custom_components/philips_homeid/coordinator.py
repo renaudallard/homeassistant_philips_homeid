@@ -34,7 +34,7 @@ from collections.abc import Callable, Coroutine
 from datetime import datetime, timedelta
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -1601,6 +1601,21 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
 
     # --- Recipe cache ---
 
+    def async_ask_login(self) -> None:
+        """Ask the user to log in again, unless this connection is replaced.
+
+        A login ends with a reload, which stops this connection. What the
+        cloud still answers to it says nothing about the new login, and the
+        next connection asks by itself when that one is refused.
+        """
+        assert self.mqtt_client is not None
+        if (
+            self.mqtt_client.stopped
+            or self.config_entry.state is ConfigEntryState.UNLOAD_IN_PROGRESS
+        ):
+            return
+        self.config_entry.async_start_reauth(self.hass)
+
     async def _proactive_mqtt_refresh(self) -> None:
         """Refresh MQTT credentials and reconnect before token expiry."""
         assert self.mqtt_client is not None
@@ -1645,7 +1660,7 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             # brings this device back. Ask the user to log in again.
             _LOGGER.error("Proactive MQTT reconnect: token rejected (%s)", err)
             token_rejected = True
-            self.config_entry.async_start_reauth(self.hass)
+            self.async_ask_login()
         except Exception as err:  # noqa: BLE001
             _LOGGER.warning(
                 "Proactive MQTT reconnect failed (%s), will retry on next heartbeat",

@@ -71,6 +71,15 @@ def test_rejected_credentials_stop_the_loop():
     assert client._reconnecting is False
 
 
+def test_a_disconnected_client_is_stopped():
+    client = _client(None)
+    assert not client.stopped
+
+    client.disconnect()
+
+    assert client.stopped
+
+
 def test_transient_failure_retries_then_succeeds():
     """An ordinary failure still backs off and retries."""
     calls = []

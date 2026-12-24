@@ -297,6 +297,11 @@ class PhilipsMQTTClient:
         return self._connected or self._refreshing
 
     @property
+    def stopped(self) -> bool:
+        """Return whether disconnect() was called, which ends this client."""
+        return self._stop.is_set()
+
+    @property
     def device_state(self) -> LocalDeviceState | None:
         """Return the current device state."""
         return self._state
@@ -1069,9 +1074,9 @@ class PhilipsMQTTClient:
                     _LOGGER.info("MQTT reconnected successfully")
                     break
                 except MqttCredentialsRejected as err:
-                    # The account itself is the problem; the caller has asked
-                    # the user to re-authenticate. Backing off would only hide
-                    # that behind an endless retry.
+                    # The account itself is the problem, and asking the user
+                    # to log in again is up to the caller. Backing off would
+                    # only hide that behind an endless retry.
                     _LOGGER.error("MQTT reconnect abandoned: %s", err)
                     return
                 except Exception as err:  # noqa: BLE001

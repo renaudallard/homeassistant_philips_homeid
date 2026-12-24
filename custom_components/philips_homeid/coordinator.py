@@ -272,15 +272,14 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         Called from the MQTT client's message callback via
         loop.call_soon_threadsafe.
         """
-        new_properties = self._check_for_new_properties(state)
         self._update_countdown_baseline(state)
         self._state = state
         self._last_update_time = time.monotonic()
         self._consecutive_failures = 0
         self._update_polling_interval(state)
-        if new_properties:
-            self._notify_new_properties(new_properties)
+        # The scan has to see the recipe name, or it gets no sensor.
         self._inject_recipe_name()
+        self._notify_new_properties(self._check_for_new_properties(state))
         self._maybe_fetch_rita_drinks()
         self._maybe_fetch_ota_jobs()
         self._maybe_refresh_mqtt_token()
@@ -410,9 +409,6 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
                 # Success: reset failure counter
                 self._consecutive_failures = 0
 
-                # Check for new properties before updating state
-                new_properties = self._check_for_new_properties(state)
-
                 self._update_countdown_baseline(state)
                 self._state = state
                 self._last_update_time = time.monotonic()
@@ -425,11 +421,9 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
                 # Adjust polling interval based on cooking state
                 self._update_polling_interval(state)
 
-                # Notify about new properties (after state is updated)
-                if new_properties:
-                    self._notify_new_properties(new_properties)
-
+                # The scan has to see the recipe name, or it gets no sensor.
                 self._inject_recipe_name()
+                self._notify_new_properties(self._check_for_new_properties(state))
                 return state
 
             # No response: track consecutive failures. Only drop the
@@ -1696,6 +1690,9 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         airfryer = self._state.properties.get("airfryer")
         if not airfryer or not isinstance(airfryer, dict):
             return
+        if self.config_entry.data.get(CONF_CLOUD_REFRESH_TOKEN):
+            # The Recipe sensor stays while nothing is cooked.
+            airfryer.setdefault("recipeName", None)
         if (
             not self._catalog_fresh
             and not self._catalog_fetch_running
@@ -1818,13 +1815,6 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
                     airfryer = self._state.properties.get("airfryer")
                     if airfryer and isinstance(airfryer, dict):
                         airfryer["recipeName"] = name
-                        # recipeName is injected into the state that was
-                        # already scanned, and every later state is a fresh
-                        # object that never carries it, so the scan can never
-                        # see it. Announce it once so the sensor appears
-                        # without waiting for a restart to warm the cache.
-                        if not self.is_property_seen("recipeName", "airfryer"):
-                            self._notify_new_properties([("recipeName", "airfryer")])
                     self.async_set_updated_data(self._state)
             else:
                 self._failed_recipe_ids.add(recipe_id)

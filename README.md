@@ -315,7 +315,7 @@ The integration also has air purifier entities for other property names (PM1.0/P
 | Sensor | Target / Current Temperature | Temperature readings |
 | Sensor | Total Cook Time / Time Remaining | Timing information |
 | Sensor | Finish Time | When the running cook should end; unknown while nothing cooks or the cook is paused |
-| Sensor | Preset / Recipe | Selected program |
+| Sensor | Preset / Recipe | Selected program; the recipe name needs a cloud login and is unknown while nothing cooks |
 | Sensor | Preheat Status / Keep Warm | Cooking modes |
 | Sensor | Error Code | Device error status |
 | Sensor | Firmware Version | Installed firmware version |

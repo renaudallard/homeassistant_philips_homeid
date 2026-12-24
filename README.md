@@ -686,6 +686,7 @@ The integration automatically detects FUSION devices during setup. When a device
 - Port discovery is retried during setup and every five minutes for as long as a device has not named its ports, so an appliance that only wakes up later is picked up without reloading the integration
 
 **Token management:**
+- A dropped connection is retried after a second; while it keeps dropping, each retry waits longer, up to five minutes, until a connection has lasted two minutes
 - OIDC access tokens expire after 1 hour; the integration proactively refreshes them before expiry to avoid disconnects
 - Entities stay available during token refresh (no flickering)
 - Only one token refresh runs at a time for each device, across reloads too, and Home Assistant waits for a running one before it stops

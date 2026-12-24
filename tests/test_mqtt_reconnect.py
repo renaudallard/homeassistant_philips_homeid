@@ -1,10 +1,14 @@
 """Tests for the MQTT reconnect loop's handling of a rejected token."""
 
 import threading
+import time
 from collections import deque
 from unittest.mock import MagicMock
 
 from custom_components.philips_homeid.mqtt_api import (
+    MQTT_KEEPALIVE,
+    MQTT_RECONNECT_MAX_DELAY,
+    MQTT_STABLE_TIME,
     MqttCredentialsRejected,
     PhilipsMQTTClient,
 )
@@ -13,7 +17,12 @@ from custom_components.philips_homeid.mqtt_api import (
 class _NoWaitEvent(threading.Event):
     """A stop event that never actually sleeps, so the backoff runs instantly."""
 
+    def __init__(self):
+        super().__init__()
+        self.waits = []
+
     def wait(self, timeout=None):
+        self.waits.append(timeout)
         return super().wait(0)
 
 
@@ -26,6 +35,8 @@ def _client(credential_refresh):
     client._reconnecting_lock = threading.Lock()
     client._reconnecting = True
     client._connected = False
+    client._connect_time = 0.0
+    client._reconnect_delay = 1.0
     client._teardown_client = MagicMock()
     client.connect = MagicMock()
     # Reconnect cancels the getPort queue for the dropped session.
@@ -101,3 +112,66 @@ def test_a_reconnect_thread_leaves_a_restored_link_alone():
 
     client._teardown_client.assert_not_called()
     client.connect.assert_not_called()
+
+
+def _reconnect_then_drop(client, lasted):
+    """Run one successful reconnect whose link then lasts that many seconds."""
+    client._reconnect_with_backoff()
+    client._connected = True
+    client._connect_time = time.monotonic() - lasted
+    client.claim_reconnect()  # keeps on_disconnect from starting a thread
+    client._on_disconnect(client._client, None, None, "Unspecified error")
+
+
+def test_a_link_that_keeps_dropping_is_retried_ever_more_slowly():
+    """Each reconnect renews the login, so a broker that accepts and then
+    drops the link must not be asked again every second or two.
+    """
+    client = _client(lambda: ("token", "sig"))
+
+    for _ in range(30):
+        _reconnect_then_drop(client, lasted=1)
+
+    assert client._stop.waits[:4] == [1.0, 1.5, 2.25, 3.375]
+    assert client._stop.waits[-1] == MQTT_RECONNECT_MAX_DELAY
+
+
+def test_a_link_that_lasted_is_reconnected_at_once():
+    client = _client(lambda: ("token", "sig"))
+    for _ in range(5):
+        _reconnect_then_drop(client, lasted=1)
+
+    _reconnect_then_drop(client, lasted=MQTT_STABLE_TIME)
+    _reconnect_then_drop(client, lasted=1)
+
+    assert client._stop.waits[-1] == 1.0
+
+
+def test_a_planned_reconnect_forgets_the_backoff_of_an_earlier_outage():
+    """The proactive refresh replaces the link, and with it the time it began."""
+    client = _client(lambda: ("token", "sig"))
+    client._reconnect_delay = MQTT_RECONNECT_MAX_DELAY
+    client._connected = True
+    client._connect_time = time.monotonic() - 3000
+    del client._teardown_client
+
+    client._teardown_client()
+
+    assert client._connected is False
+    assert client._reconnect_delay == 1.0
+
+
+def test_time_spent_disconnected_does_not_count_as_a_lasting_link():
+    client = _client(lambda: ("token", "sig"))
+    client._reconnect_delay = MQTT_RECONNECT_MAX_DELAY
+    client._connect_time = time.monotonic() - 3000
+    del client._teardown_client
+
+    client._teardown_client()
+
+    assert client._reconnect_delay == MQTT_RECONNECT_MAX_DELAY
+
+
+def test_a_silent_link_is_noticed_before_it_counts_as_lasting():
+    """paho drops a link that stopped answering after two keepalives."""
+    assert MQTT_STABLE_TIME > 3 * MQTT_KEEPALIVE

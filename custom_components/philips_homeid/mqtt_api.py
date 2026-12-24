@@ -171,6 +171,12 @@ _LOGGER = logging.getLogger(__name__)
 # MQTT connection settings (from APK DaMqttClientImpl)
 MQTT_KEEPALIVE = 30
 MQTT_CONNECT_TIMEOUT = 30
+# A link that lasted this long was a working one, so the next reconnect starts
+# without the wait built up by the failures before it. Well over the two
+# keepalives paho takes to notice a link that went silent after connecting.
+MQTT_STABLE_TIME = 4 * MQTT_KEEPALIVE
+MQTT_RECONNECT_MIN_DELAY = 1.0
+MQTT_RECONNECT_MAX_DELAY = 300.0
 
 # QoS levels (from APK fv/a enum)
 QOS_AT_MOST_ONCE = 0  # subscriptions
@@ -243,6 +249,7 @@ class PhilipsMQTTClient:
         # checking and setting it has to be one step. See claim_reconnect.
         self._reconnecting_lock = threading.Lock()
         self._connect_time: float = 0.0  # monotonic time of last connect
+        self._reconnect_delay = MQTT_RECONNECT_MIN_DELAY
         self._state: LocalDeviceState | None = None
         self._state_callback: Callable[[LocalDeviceState], None] | None = None
         self._lock = threading.Lock()
@@ -569,6 +576,15 @@ class PhilipsMQTTClient:
         if self._client:
             self._client.loop_stop()
             self._client.disconnect()
+        self._mark_link_down()
+
+    def _mark_link_down(self) -> None:
+        """Record the end of the link, and forget the backoff if it lasted."""
+        if (
+            self._connected
+            and time.monotonic() - self._connect_time >= MQTT_STABLE_TIME
+        ):
+            self._reconnect_delay = MQTT_RECONNECT_MIN_DELAY
         self._connected = False
 
     def _do_reconnect(self, access_token: str, signature: str) -> None:
@@ -995,7 +1011,7 @@ class PhilipsMQTTClient:
             _LOGGER.debug("Ignoring disconnect from stale MQTT client")
             return
 
-        self._connected = False
+        self._mark_link_down()
         if reason_code == 0:
             _LOGGER.info("MQTT disconnected gracefully")
             return
@@ -1017,14 +1033,20 @@ class PhilipsMQTTClient:
         outage: _reconnecting was cleared, _connected stayed False, and the
         proactive refresh path requires _connected=True to fire. Loop until
         disconnect() sets _stop or the reconnect succeeds.
+
+        The delay outlives a success, until a link has lasted. A broker that
+        accepts the connection and then drops it would otherwise be asked
+        again every second or two, renewing the login each time.
         """
-        delay = 1.0
         attempt = 0
         try:
             while not self._stop.is_set():
                 attempt += 1
-                if self._stop.wait(delay):
+                if self._stop.wait(self._reconnect_delay):
                     return
+                self._reconnect_delay = min(
+                    self._reconnect_delay * 1.5, MQTT_RECONNECT_MAX_DELAY
+                )
                 _LOGGER.log(
                     logging.INFO if attempt == 1 else logging.DEBUG,
                     "MQTT reconnect attempt %d",
@@ -1062,7 +1084,6 @@ class PhilipsMQTTClient:
                         attempt,
                         err,
                     )
-                    delay = min(delay * 1.5, 300.0)
         finally:
             self.release_reconnect()
 

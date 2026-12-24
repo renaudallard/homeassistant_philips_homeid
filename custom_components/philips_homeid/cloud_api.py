@@ -58,6 +58,9 @@ IOT_BASE = "https://prod.eu-da.iot.versuni.com/api/da"
 BACKEND_BASE = "https://www.backend.vbs.versuni.com"
 BACKEND_API_BASE = "https://www.backend.vbs.versuni.com/api"
 HOMEID_ACCEPT = "application/vnd.oneka.v2.0+json"
+# What a page answers when it has nothing to list. Any other failure leaves
+# open whether there is something.
+NOTHING_THERE = (204, 404)
 
 # Headers matching the Android app (DefaultRequestInterceptor)
 HOMEID_USER_AGENT = (
@@ -755,16 +758,17 @@ class PhilipsCloudAPI(PhilipsCloudAuth):
 
     async def get_autocook_programs(
         self, access_token: str, language: str = "en-GB"
-    ) -> dict[str, str]:
+    ) -> dict[str, str] | None:
         """Fetch the full AutoCook program catalog as referenceId -> foodItem.
 
         Hits the root AutoCook link with no referenceId filter. An empty dict
-        means this account genuinely has no AutoCook catalog; a retryable
-        failure raises CloudConnectionError.
+        means this account genuinely has no AutoCook catalog, None that the
+        cloud refuses to tell; a retryable failure raises CloudConnectionError.
         """
-        template = await self._get_autocook_template(access_token)
+        links = await self._get_root_links(access_token)
+        template = self._root_link_href(links, "autocookPrograms")
         if not template:
-            return {}
+            return None if links is None else {}
         url = re.sub(r"\{[^}]*\}", "", template)
         headers = {
             "Authorization": f"Bearer {access_token}",
@@ -780,7 +784,7 @@ class PhilipsCloudAPI(PhilipsCloudAuth):
                 if resp.status != 200:
                     self._raise_if_retryable(resp.status, "AutoCook catalog")
                     _LOGGER.warning("AutoCook catalog failed: HTTP %s", resp.status)
-                    return {}
+                    return {} if resp.status in NOTHING_THERE else None
                 data = await resp.json(content_type=None)
         except CloudConnectionError:
             raise
@@ -814,7 +818,7 @@ class PhilipsCloudAPI(PhilipsCloudAuth):
         visit(data)
         return result
 
-    async def _get_root_links(self, access_token: str) -> dict[str, Any]:
+    async def _get_root_links(self, access_token: str) -> dict[str, Any] | None:
         """Return the root API _links map.
 
         Chain: GET /.well-known/tenant/oneka -> spaces[].backendBaseUrl ->
@@ -825,9 +829,10 @@ class PhilipsCloudAPI(PhilipsCloudAuth):
         close it, so today nothing calls this twice on one instance and the
         memo never pays off. It is kept for a caller that reuses a client.
 
-        An empty map means the tenant genuinely exposes no links. A retryable
-        failure raises CloudConnectionError, so a caller can tell a bad moment
-        apart from a real answer instead of caching "nothing" for good.
+        An empty map means the tenant genuinely exposes no links, None that
+        the cloud refuses to show them. A retryable failure raises
+        CloudConnectionError, so a caller can tell a bad moment apart from a
+        real answer instead of caching "nothing" for good.
         """
         cached = getattr(self, "_root_links_cache", None)
         if cached is not None:
@@ -840,7 +845,7 @@ class PhilipsCloudAPI(PhilipsCloudAuth):
                 if resp.status != 200:
                     self._raise_if_retryable(resp.status, "Root API discovery")
                     _LOGGER.debug("Root API discovery failed: HTTP %s", resp.status)
-                    return {}
+                    return None
                 discovery = await resp.json(content_type=None)
         except CloudConnectionError:
             raise
@@ -860,6 +865,7 @@ class PhilipsCloudAPI(PhilipsCloudAuth):
         # space that has no links: keep trying the others, but if none of them
         # produced links, say so rather than caching an empty map.
         deferred: Exception | None = None
+        refused = False
         for space in discovery.get("spaces") or []:
             base_url = space.get("backendBaseUrl", "")
             if not base_url:
@@ -869,6 +875,8 @@ class PhilipsCloudAPI(PhilipsCloudAuth):
                 async with session.get(base_url, headers=headers) as resp:
                     if resp.status != 200:
                         self._raise_if_retryable(resp.status, f"Root API {base_url}")
+                        _LOGGER.debug("Root API failed: HTTP %s", resp.status)
+                        refused = True
                         continue
                     root = await resp.json(content_type=None)
             except CloudConnectionError as err:
@@ -887,12 +895,12 @@ class PhilipsCloudAPI(PhilipsCloudAuth):
                 f"Root API links unreachable: {deferred}"
             ) from deferred
         _LOGGER.debug("Root API links not found in any space")
-        return {}
+        return None if refused else {}
 
     @staticmethod
-    def _root_link_href(links: dict[str, Any], key: str) -> str | None:
+    def _root_link_href(links: dict[str, Any] | None, key: str) -> str | None:
         """Return the templated href for a named root API link."""
-        link = links.get(key) or {}
+        link = (links or {}).get(key) or {}
         if isinstance(link, list):
             link = link[0] if link else {}
         return link.get("href") if isinstance(link, dict) else None
@@ -911,20 +919,21 @@ class PhilipsCloudAPI(PhilipsCloudAuth):
 
     async def get_my_presets(
         self, access_token: str, appliance_id: str, language: str = "en-GB"
-    ) -> list[dict[str, Any]]:
+    ) -> list[dict[str, Any]] | None:
         """Fetch the user's custom cooking presets for one appliance.
 
         Resolves the root API link profileSelfApplianceCookingMethods,
         expands {id} with the appliance id and GETs the collection. Each
         returned preset is a dict with name, short_id, temp, time and
-        fahrenheit keys. An empty list means the user has no presets; a
-        retryable failure raises CloudConnectionError.
+        fahrenheit keys. An empty list means the user has no presets, None
+        that the cloud refuses to tell; a retryable failure raises
+        CloudConnectionError.
         """
         links = await self._get_root_links(access_token)
         template = self._root_link_href(links, "profileSelfApplianceCookingMethods")
         if not template:
             _LOGGER.debug("My Presets link not in root API")
-            return []
+            return None if links is None else []
         url = template.replace("{id}", appliance_id)
         url = re.sub(r"\{[^}]*\}", "", url)
         sep = "&" if "?" in url else "?"
@@ -943,7 +952,7 @@ class PhilipsCloudAPI(PhilipsCloudAuth):
                 if resp.status != 200:
                     self._raise_if_retryable(resp.status, "My Presets fetch")
                     _LOGGER.warning("My Presets fetch failed: HTTP %s", resp.status)
-                    return []
+                    return [] if resp.status in NOTHING_THERE else None
                 data = await resp.json(content_type=None)
         except CloudConnectionError:
             raise

@@ -1836,10 +1836,11 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
     async def _populate_autocook_catalog(self, replace: bool = False) -> bool:
         """Merge the full AutoCook catalog into the recipe name cache.
 
-        With replace, the programs it does not hold are dropped. An empty catalog
-        is a real answer and is recorded as fetched, so an account without
-        AutoCook stops asking on every poll. A page the cloud refuses looks
-        the same, so it drops nothing. Returns whether the cloud has answered.
+        With replace, the programs it does not hold are dropped, unless it holds
+        none. An empty catalog is a real answer and a refused one would be
+        refused again, so both are recorded as fetched and the account stops
+        asking on every poll. Returns False when the cloud could not be asked,
+        or refused to renew the names known before.
         """
         from .cloud_api import CloudConnectionError, PhilipsCloudAPI
 
@@ -1857,7 +1858,7 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             if replace and programs:
                 for program_id in self.autocook_program_options():
                     del self._recipe_cache[program_id]
-            self._recipe_cache.update(programs)
+            self._recipe_cache.update(programs or {})
             new_data = {
                 **self.config_entry.data,
                 CONF_RECIPE_CACHE: dict(self._recipe_cache),
@@ -1867,11 +1868,11 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             self.hass.config_entries.async_update_entry(
                 self.config_entry, data=new_data
             )
-            _LOGGER.info("AutoCook catalog cached: %d names", len(programs))
+            _LOGGER.info("AutoCook catalog cached: %d names", len(programs or {}))
             if programs and self._state:
                 self._inject_recipe_name()
                 self.async_set_updated_data(self._state)
-            return True
+            return programs is not None or not self.autocook_program_options()
         except CloudConnectionError as err:
             # The catalog flag stays unset so this retries, and the trigger
             # runs on every push, so hold off before asking again.
@@ -1957,9 +1958,10 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
     async def _populate_my_presets(self) -> bool:
         """Fetch and cache the user's custom presets from the cloud.
 
-        An empty list is a real answer and is recorded as fetched; only a
-        retryable failure leaves the guard unset to try again later. Returns
-        False when presets known before could not be renewed.
+        An empty list is a real answer. When the cloud refuses to tell, the
+        stored presets stay. Both are recorded as fetched; only a retryable
+        failure leaves the guard unset to try again later. Returns False when
+        presets known before could not be renewed.
         """
         from .cloud_api import CloudConnectionError, PhilipsCloudAPI
 
@@ -1970,15 +1972,18 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             cloud_api = PhilipsCloudAPI()
             try:
                 appliance_id = await self._resolve_appliance_id(cloud_api, access_token)
-                presets: list[dict[str, Any]] = []
+                answer: list[dict[str, Any]] | None = []
                 if appliance_id:
-                    presets = await cloud_api.get_my_presets(
+                    answer = await cloud_api.get_my_presets(
                         access_token, appliance_id, self.hass.config.language
                     )
                 else:
                     _LOGGER.debug("My Presets: no matching cloud appliance found")
             finally:
                 await cloud_api.close()
+            presets = answer
+            if presets is None:
+                presets = list(self.config_entry.data.get(CONF_MY_PRESETS, []))
             self._my_presets = presets
             new_data = {
                 **self.config_entry.data,
@@ -1995,7 +2000,8 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
                 self._notify_new_properties([("my_preset", "airfryer")])
                 if self._state:
                     self.async_set_updated_data(self._state)
-            return True
+            if answer is not None:
+                return True
         except CloudConnectionError as err:
             self._my_presets_retry_after = time.monotonic() + CLOUD_FETCH_RETRY_DELAY
             _LOGGER.debug("My Presets fetch deferred: %s", err)
@@ -2005,7 +2011,7 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         finally:
             self._my_presets_fetch_running = False
         # Without presets known before nothing is missed: some accounts cannot
-        # even list their appliances.
+        # even list their appliances, and not every model has presets.
         return not self.config_entry.data.get(CONF_MY_PRESETS)
 
     def _maybe_fetch_ota_jobs(self) -> None:

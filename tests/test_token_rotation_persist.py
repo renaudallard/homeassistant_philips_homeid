@@ -553,6 +553,45 @@ async def test_a_recipe_keeps_its_name_until_the_new_one_is_there(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("programs", "answer", "stored", "names", "presets", "works"),
+    [
+        (None, ["new"], ["old"], {"1": "Fries"}, ["new"], False),
+        ({"2": "Salmon"}, None, ["old"], {"2": "Salmon"}, ["old"], False),
+        # Some models have no presets, and so nothing to lose.
+        ({"2": "Salmon"}, None, [], {"2": "Salmon"}, [], True),
+    ],
+)
+async def test_refresh_recipes_keeps_what_the_cloud_refuses_to_tell(
+    cloud, programs, answer, stored, names, presets, works
+):
+    coordinator, entry = _with_recipes(cloud, c1="Granola")
+    entry.data["my_presets"] = stored
+    # What a start in another language leaves of them.
+    coordinator._my_presets = []
+    cloud.get_autocook_programs = AsyncMock(return_value=programs)
+    cloud.get_my_presets = AsyncMock(return_value=answer)
+
+    assert await coordinator.async_refresh_recipe_cache() is works
+
+    assert coordinator._recipe_cache == entry.data["recipe_cache"] == names
+    assert coordinator._my_presets == entry.data["my_presets"] == presets
+    # It would be refused again, so only the next press asks for it.
+    assert entry.data["autocook_catalog_fetched"] is True
+    assert entry.data["my_presets_fetched"] is True
+
+
+@pytest.mark.asyncio
+async def test_refresh_recipes_works_where_there_never_were_names(cloud):
+    """An account that is refused the AutoCook page misses nothing."""
+    coordinator, _ = _with_recipes(cloud)
+    coordinator._recipe_cache = {}
+    cloud.get_autocook_programs = AsyncMock(return_value=None)
+
+    assert await coordinator.async_refresh_recipe_cache() is True
+
+
+@pytest.mark.asyncio
 async def test_a_second_press_does_not_fail_the_first(cloud):
     """It asks for the names again while the first press waits for the presets."""
     coordinator, _ = _with_recipes(cloud)
@@ -591,7 +630,7 @@ async def test_a_reload_during_refresh_recipes_fetches_for_itself(cloud):
 
 @pytest.mark.asyncio
 async def test_an_empty_catalog_drops_no_programs(cloud):
-    """The answer for an account without AutoCook, or for a page it is refused."""
+    """The answer for an account without AutoCook."""
     coordinator, entry = _with_recipes(cloud, c1="Granola")
     cloud.get_autocook_programs = AsyncMock(return_value={})
 

@@ -702,7 +702,7 @@ The integration automatically detects FUSION devices during setup. When a device
 - Recipe names are fetched in the Home Assistant configured language and cached locally
 - When the HA language changes, the AutoCook names follow by themselves; the name of any other recipe can stay in the old language until "Refresh Recipes" is pressed
 - For airfryers, the full built-in AutoCook catalog is fetched once (on first startup after cloud login) and kept in the persistent cache, so recipe names appear immediately without waiting for the first cook
-- A "Refresh Recipes" button allows manual re-fetch of the catalog, the active recipe and the custom presets; for local-only devices, pressing it triggers a one-time cloud login (email + OTP) to get tokens. If the cloud cannot be reached or refuses the login, the press fails and the AutoCook programs and presets stay as they were
+- A "Refresh Recipes" button allows manual re-fetch of the catalog, the active recipe and the custom presets; for local-only devices, pressing it triggers a one-time cloud login (email + OTP) to get tokens. If the cloud cannot be reached or refuses the login, the press fails. The AutoCook programs and presets stay as they were until the cloud sends new ones
 - If the cloud refuses the login of a local device, Home Assistant asks you to log in again the next time a name or preset has to be fetched; the device itself keeps working without it
 
 **My Presets (custom presets):**

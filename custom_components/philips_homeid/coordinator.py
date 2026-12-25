@@ -2192,10 +2192,14 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             CONF_MY_PRESETS_FETCHED: False,
         }
         self.hass.config_entries.async_update_entry(self.config_entry, data=new_data)
-        self._catalog_fetch_running = True
-        names_came = await self._populate_autocook_catalog(replace=True)
-        self._my_presets_fetch_running = True
-        presets_came = await self._populate_my_presets()
+        # Both at once: showing the new names, like any poll, starts a fetch of
+        # what is missing.
+        self._catalog_fetch_running = self._my_presets_fetch_running = True
+        try:
+            names_came = await self._populate_autocook_catalog(replace=True)
+            presets_came = await self._populate_my_presets()
+        finally:
+            self._my_presets_fetch_running = False
         # Re-fetch current recipe if active
         if self._state:
             airfryer = self._state.properties.get("airfryer")

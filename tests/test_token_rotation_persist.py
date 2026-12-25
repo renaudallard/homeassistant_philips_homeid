@@ -595,6 +595,47 @@ async def test_refresh_recipes_works_where_there_never_were_names(cloud):
 
 
 @pytest.mark.asyncio
+async def test_refresh_recipes_asks_for_everything_once(cloud):
+    """Also when the airfryer is polled in the meantime."""
+    coordinator, _ = _with_recipes(cloud)
+    coordinator._state = MagicMock(properties={"airfryer": {"recipe_id": "0"}})
+    coordinator.async_set_updated_data = MagicMock()
+
+    def polled_before(answer):
+        def answers(*_):
+            coordinator._inject_recipe_name()
+            return answer
+
+        return AsyncMock(side_effect=answers)
+
+    cloud.get_autocook_programs = polled_before({"2": "Salmon"})
+    cloud.get_my_presets = polled_before(["new"])
+
+    assert await coordinator.async_refresh_recipe_cache() is True
+    await asyncio.gather(*coordinator._background_tasks)
+
+    cloud.get_autocook_programs.assert_awaited_once()
+    cloud.get_my_presets.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_a_poll_takes_over_from_an_aborted_press(cloud):
+    coordinator, entry = _with_recipes(cloud)
+    cloud.get_autocook_programs = AsyncMock(side_effect=asyncio.CancelledError)
+    with pytest.raises(asyncio.CancelledError):
+        await coordinator.async_refresh_recipe_cache()
+
+    cloud.get_autocook_programs = AsyncMock(return_value={"2": "Salmon"})
+    coordinator._state = MagicMock(properties={"airfryer": {"recipe_id": "0"}})
+    coordinator.async_set_updated_data = MagicMock()
+    coordinator._inject_recipe_name()
+    await asyncio.gather(*coordinator._background_tasks)
+
+    assert entry.data["recipe_cache"] == {"1": "Fries", "2": "Salmon"}
+    assert entry.data["my_presets"] == ["new"]
+
+
+@pytest.mark.asyncio
 async def test_a_second_press_does_not_fail_the_first(cloud):
     """It asks for the names again while the first press waits for the presets."""
     coordinator, _ = _with_recipes(cloud)

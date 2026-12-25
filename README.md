@@ -702,12 +702,12 @@ The integration automatically detects FUSION devices during setup. When a device
 - Recipe names are fetched in the Home Assistant configured language and cached locally
 - When the HA language changes, the AutoCook names follow by themselves; the name of any other recipe can stay in the old language until "Refresh Recipes" is pressed
 - For airfryers, the full built-in AutoCook catalog is fetched once (on first startup after cloud login) and kept in the persistent cache, so recipe names appear immediately without waiting for the first cook
-- A "Refresh Recipes" button allows manual re-fetch of the catalog, the active recipe and the custom presets; for local-only devices, pressing it triggers a one-time cloud login (email + OTP) to get tokens. If the cloud cannot be reached or refuses the login, the press fails. The AutoCook programs and presets stay as they were until the cloud sends new ones
+- A "Refresh Recipes" button allows manual re-fetch of the catalog, the active recipe and the custom presets; for local-only devices, pressing it triggers a one-time cloud login (email + OTP) to get tokens. If the cloud cannot be reached or refuses the login, the press fails, and AutoCook programs and presets it could not fetch stay as they were
 - If the cloud refuses the login of a local device, Home Assistant asks you to log in again the next time a name or preset has to be fetched; the device itself keeps working without it
 
 **My Presets (custom presets):**
 - Custom presets created in the Philips HomeID app live in the cloud account, not on the device, so a cloud login is required
-- They are fetched once per appliance and cached locally (re-fetched on language change or via the Refresh Recipes button)
+- They are fetched once per appliance and cached locally (re-fetched on language change or via the Refresh Recipes button). When none are found, the appliance is looked up in the account again, since its ID there can change
 - A "My Presets" select lists them by name; picking one applies its saved temperature and time and puts the device in the setting state, then press Start to cook (same flow as the built-in cooking method)
 - Supported on SPECTRE airfryers; the apply matches the Philips app's preset command for both cloud (FUSION) and local devices
 

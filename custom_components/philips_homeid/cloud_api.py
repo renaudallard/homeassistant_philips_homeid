@@ -825,9 +825,8 @@ class PhilipsCloudAPI(PhilipsCloudAuth):
         root document _links. The same root document holds every templated
         link (autocookPrograms, profileSelfApplianceCookingMethods, ...).
 
-        The result is memoized, but callers build a client per fetch and
-        close it, so today nothing calls this twice on one instance and the
-        memo never pays off. It is kept for a caller that reuses a client.
+        The result is memoized for a caller that asks for more than one thing,
+        like the presets under a second appliance id.
 
         An empty map means the tenant genuinely exposes no links, None that
         the cloud refuses to show them. A retryable failure raises

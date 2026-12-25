@@ -432,6 +432,12 @@ async def test_a_refused_page_is_not_a_refused_login(cloud):
     entry.async_start_reauth.assert_not_called()
 
 
+def _listed(appliance_id, mac="X"):
+    """An appliance as the account lists it."""
+    link = {"href": f"/appliance/{appliance_id}?a=b"}
+    return {"macAddress": mac, "_links": {"self": link}}
+
+
 def _with_recipes(cloud, **names):
     """A local airfryer with everything fetched, and a cloud with newer data."""
     names["1"] = "Fries"
@@ -457,6 +463,7 @@ def _with_recipes(cloud, **names):
     coordinator._failed_recipe_ids = {"9"}
     coordinator._state = None
     coordinator._notify_new_properties = MagicMock()
+    cloud.get_appliances_via_homeid = AsyncMock(return_value=[_listed("7")])
     cloud.get_autocook_programs = AsyncMock(return_value={"2": "Salmon"})
     cloud.get_my_presets = AsyncMock(return_value=["new"])
     return coordinator, entry
@@ -476,6 +483,7 @@ async def test_refresh_recipes_replaces_what_is_stored(cloud):
     assert coordinator._my_presets == entry.data["my_presets"] == ["new"]
     assert not coordinator._failed_recipe_ids
     coordinator._fetch_and_inject_recipe.assert_awaited_once_with("c1")
+    cloud.get_appliances_via_homeid.assert_not_awaited()
     entry.async_start_reauth.assert_not_called()
 
 
@@ -502,6 +510,7 @@ async def test_refresh_recipes_keeps_what_the_cloud_does_not_send(
     # What is missing is asked for again later.
     assert entry.data["autocook_catalog_fetched"] is (names == {"2": "Salmon"})
     assert entry.data["my_presets_fetched"] is (presets == ["new"])
+    assert (coordinator._my_presets_retry_after > 0) is (presets == ["old"])
 
 
 @pytest.mark.asyncio
@@ -633,6 +642,78 @@ async def test_a_poll_takes_over_from_an_aborted_press(cloud):
 
     assert entry.data["recipe_cache"] == {"1": "Fries", "2": "Salmon"}
     assert entry.data["my_presets"] == ["new"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("stored", "answers", "asked"),
+    [
+        ("", [["new"]], ["9"]),
+        # Its id has changed since it was stored.
+        ("7", [[], ["new"]], ["7", "9"]),
+        ("7", [None, ["new"]], ["7", "9"]),
+    ],
+)
+async def test_the_airfryer_is_looked_up_in_the_account(cloud, stored, answers, asked):
+    coordinator, entry = _with_recipes(cloud)
+    entry.data["appliance_id"] = stored
+    cloud.get_appliances_via_homeid.return_value = [_listed("8", "y"), _listed("9")]
+    cloud.get_my_presets = AsyncMock(side_effect=answers)
+
+    assert await coordinator._populate_my_presets() is True
+
+    requests = [one.args[1:] for one in cloud.get_my_presets.await_args_list]
+    assert requests == [(appliance_id, "en") for appliance_id in asked]
+    assert entry.data["appliance_id"] == "9"
+    assert coordinator._my_presets == entry.data["my_presets"] == ["new"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "listed",
+    [
+        [_listed("9"), _listed("7")],
+        # The account does not have the airfryer, or not its id.
+        [_listed("8", "y")],
+        [],
+        [_listed(""), {"macAddress": "X"}],
+        # Some accounts get that every time.
+        CloudAuthError("HTTP 401"),
+        CloudBackendError("HTTP 500"),
+        TimeoutError(),
+    ],
+)
+@pytest.mark.parametrize(("answer", "presets"), [([], []), (None, ["old"])])
+async def test_the_stored_id_stays_when_there_is_no_other(
+    cloud, listed, answer, presets
+):
+    coordinator, entry = _with_recipes(cloud)
+    entry.data["my_presets_fetched"] = False
+    cloud.get_appliances_via_homeid = AsyncMock(side_effect=[listed])
+    cloud.get_my_presets = AsyncMock(return_value=answer)
+
+    assert await coordinator._populate_my_presets() is (presets == [])
+
+    cloud.get_my_presets.assert_awaited_once()
+    assert entry.data["appliance_id"] == "7"
+    assert coordinator._my_presets == entry.data["my_presets"] == presets
+    assert entry.data["my_presets_fetched"] is True
+
+
+@pytest.mark.asyncio
+async def test_the_presets_are_stored_in_the_language_they_were_asked_in(cloud):
+    """The language changes while the cloud is answering."""
+    coordinator, entry = _with_recipes(cloud)
+
+    def get_my_presets(*_):
+        coordinator.hass.config.language = "nl"
+        return ["new"]
+
+    cloud.get_my_presets = AsyncMock(side_effect=get_my_presets)
+    await coordinator._populate_my_presets()
+
+    assert cloud.get_my_presets.await_args.args[2] == "en"
+    assert entry.data["my_presets_language"] == "en"
 
 
 @pytest.mark.asyncio

@@ -1903,19 +1903,15 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             recipe_id=preset.get("short_id"),
         )
 
-    async def _resolve_appliance_id(
+    async def _listed_appliance_ids(
         self, cloud_api: Any, access_token: str
-    ) -> str | None:
-        """Find this device's cloud appliance id, cached in the entry.
+    ) -> list[str]:
+        """Return the ids the cloud account has for this device.
 
-        The id is the last path segment of the appliance self link (APK
+        An id is the last path segment of the appliance self link (APK
         UiDevice.applianceId = StringUtils.b(applianceSelfLink)). The right
         appliance is matched by MAC / external id / serial.
         """
-        cached = self.config_entry.data.get(CONF_APPLIANCE_ID, "")
-        if cached:
-            return str(cached)
-
         items = await cloud_api.get_appliances_via_homeid(
             {"access_token": access_token}
         )
@@ -1928,6 +1924,7 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             )
             if v
         }
+        ids = []
         for item in items:
             keys = {
                 str(item.get(k, "")).lower()
@@ -1940,15 +1937,44 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
                 or item.get("id")
                 or ""
             )
-            if not href:
-                continue
             appliance_id = str(href).rsplit("/", 1)[-1].split("?")[0]
-            new_data = {**self.config_entry.data, CONF_APPLIANCE_ID: appliance_id}
+            if appliance_id:
+                ids.append(appliance_id)
+        return ids
+
+    async def _fetch_my_presets(
+        self, cloud_api: Any, access_token: str, language: str
+    ) -> list[dict[str, Any]] | None:
+        """Ask for this device's presets, None when the cloud refuses to tell.
+
+        The cloud files them under the id the device has in the account. That
+        one is stored, but it can change, for example with the login of another
+        account. So when nothing is there, the device is looked up again.
+        """
+        stored = self.config_entry.data.get(CONF_APPLIANCE_ID)
+        answer: list[dict[str, Any]] | None = []
+        if stored:
+            answer = await cloud_api.get_my_presets(access_token, stored, language)
+            if answer:
+                return answer
+        try:
+            listed = await self._listed_appliance_ids(cloud_api, access_token)
+        except Exception as err:
+            # Some accounts never get this list, so what the stored id gave
+            # has to do.
+            if not stored:
+                raise
+            _LOGGER.debug("My Presets: appliances cannot be listed: %s", err)
+            return answer
+        if not listed:
+            _LOGGER.debug("My Presets: no matching cloud appliance found")
+        elif stored not in listed:
+            new_data = {**self.config_entry.data, CONF_APPLIANCE_ID: listed[0]}
             self.hass.config_entries.async_update_entry(
                 self.config_entry, data=new_data
             )
-            return appliance_id
-        return None
+            answer = await cloud_api.get_my_presets(access_token, listed[0], language)
+        return answer
 
     async def _populate_my_presets(self) -> bool:
         """Fetch and cache the user's custom presets from the cloud.
@@ -1964,16 +1990,10 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             access_token = await self._get_access_token()
             if not access_token:
                 return False
+            language = self.hass.config.language
             cloud_api = PhilipsCloudAPI()
             try:
-                appliance_id = await self._resolve_appliance_id(cloud_api, access_token)
-                answer: list[dict[str, Any]] | None = []
-                if appliance_id:
-                    answer = await cloud_api.get_my_presets(
-                        access_token, appliance_id, self.hass.config.language
-                    )
-                else:
-                    _LOGGER.debug("My Presets: no matching cloud appliance found")
+                answer = await self._fetch_my_presets(cloud_api, access_token, language)
             finally:
                 await cloud_api.close()
             presets = answer
@@ -1983,7 +2003,7 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             new_data = {
                 **self.config_entry.data,
                 CONF_MY_PRESETS: presets,
-                CONF_MY_PRESETS_LANGUAGE: self.hass.config.language,
+                CONF_MY_PRESETS_LANGUAGE: language,
                 CONF_MY_PRESETS_FETCHED: True,
             }
             self.hass.config_entries.async_update_entry(

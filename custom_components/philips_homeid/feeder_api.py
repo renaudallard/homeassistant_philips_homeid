@@ -388,7 +388,7 @@ class FeederTokenOwner:
     token itself is always read from, and rotated into, the config entry, so
     a reauth is picked up and nothing else keeps a stale copy.
 
-    The id token of the same refresh is kept for the Tuya login of feed now.
+    The id token of the same refresh is kept for the Tuya login.
     """
 
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:

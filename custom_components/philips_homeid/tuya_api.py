@@ -22,17 +22,18 @@
 # CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
-"""Tuya mobile API client for feed now on HomeID feeders.
+"""Tuya mobile API client for feed now and the settings of HomeID feeders.
 
 The HomeID app dispenses through the Tuya (ThingClips) SDK it bundles: it
 logs in with thirdLogin and the HomeID id token, then publishes one data
 point. This module signs those requests the way the SDK does, on hashlib,
 hmac and cryptography, so feed now needs no extra requirement.
 
-It logs in, checks a session and publishes data points, nothing else. It only
-talks to Tuya's regional API hosts and never follows redirects. Errors carry
-a fixed message and at most Tuya's error code, never a token, session,
-identifier or reply body; the debug log names only a reply's keys.
+It logs in, checks a session, publishes data points and reads those of one
+device from its home's device list, nothing else. It only talks to Tuya's
+regional API hosts and never follows redirects. Errors carry a fixed message
+and at most Tuya's error code, never a token, session, identifier or reply
+body; the debug log names only a reply's keys.
 """
 
 from __future__ import annotations

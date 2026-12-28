@@ -296,9 +296,9 @@ def coordinator(meals=(BREAKFAST, DINNER), meals_ok=True):
         entry_id="entry", data={CONF_CPP_ID: "cpp", CONF_MODEL: "PAW5320"}
     )
     coord._logged = {}
-    coord._meal_reads = 0
-    coord._read_back = ([], False)
+    coord._read_back = {}
     coord.changes = asyncio.Lock()
+    coord.has_camera = False
     coord.last_update_success = True
     coord.data = FeederData(meals=list(meals), meals_ok=meals_ok)
     coord.manager = MagicMock()
@@ -325,7 +325,7 @@ async def test_a_failed_read_after_a_change_marks_the_schedule_unavailable():
     await coord.refresh_meals()
     data = coord.async_set_updated_data.call_args.args[0]
     assert data.meals == [BREAKFAST, DINNER] and not data.meals_ok
-    assert coord._meal_reads == 1  # a poll running now keeps this
+    assert coord._read_back["meals_ok"] is False  # a poll running now keeps this
 
 
 @pytest.mark.asyncio
@@ -428,7 +428,7 @@ async def test_an_expired_login_after_a_change_leaves_the_meals_unknown(where):
         coord.manager.list_meals.side_effect = CloudAuthError("expired")
     await coord.refresh_meals()  # never raises: the poll starts the reauth
     assert coord.data.meals == [BREAKFAST, DINNER] and not coord.data.meals_ok
-    assert coord._meal_reads == 1  # a poll running now keeps this
+    assert coord._read_back["meals_ok"] is False  # a poll running now keeps this
     with pytest.raises(ServiceValidationError, match="could not be read"):
         _stored_meal(coord, DINNER.id)
 
@@ -657,7 +657,7 @@ async def test_an_edit_behind_a_cancelled_one_never_undoes_it(cancelled):
     assert cloud["meal"].time == "08:15"
     assert coord.manager.edit_meal.await_count == 1
     assert not coord.data.meals_ok
-    assert coord._meal_reads == 1  # a poll running now keeps this
+    assert coord._read_back["meals_ok"] is False  # a poll running now keeps this
     assert not coord.changes.locked()
 
 

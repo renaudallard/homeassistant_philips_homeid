@@ -24,9 +24,9 @@
 # POSSIBILITY OF SUCH DAMAGE.
 """PAW5320 feeder entries: coordinator, entities and setup.
 
-Settings are read only. Meals are planned, changed and removed through the
-pet REST backend as the app does (feeder_schedule), and feed now is sent
-through Tuya by feeder_feed.
+Meals (feeder_schedule), the camera switch and the desiccant reset
+(feeder_settings) are changed through the pet REST backend as the app does,
+and feed now is sent through Tuya by feeder_feed.
 """
 
 from __future__ import annotations
@@ -49,7 +49,11 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory, Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    HomeAssistantError,
+    ServiceValidationError,
+)
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -95,6 +99,9 @@ FEEDER_PLATFORMS = [
 ]
 UPDATE_INTERVAL = timedelta(minutes=2)
 LOOKBACK = timedelta(days=7)
+# Supported models the app gives a camera switch; its list also has the
+# PAW5321 and PAW7310.
+CAMERA_MODELS = frozenset({"PAW5320"})
 # The registry rarely changes; re-resolve IDs and the home time zone this often.
 _IDENTITY_TTL = 900.0
 FEEDER_ERRORS = (FeederError, CloudConnectionError)
@@ -112,6 +119,8 @@ class FeederData:
     status_events: list[StatusEvent] = field(default_factory=list)
     status_ok: bool = False
     desiccant: DesiccantTimer | None = None
+    camera: bool | None = None
+    camera_ok: bool = False
     time_zone: str | None = None
     time_zone_from_home: bool = False
 
@@ -143,14 +152,14 @@ class FeederCoordinator(DataUpdateCoordinator[FeederData]):
             if model in FEED_DPS
             else None
         )
+        self.has_camera = model in CAMERA_MODELS
         self._manager: MealManager | None = None
         self._device: FeederDevice | None = None
         self._manager_until = 0.0
         self._logged: dict[str, str] = {}
-        # Counts the meal reads after a change and keeps the last, which a
-        # poll running meanwhile takes as newer than its own.
-        self._meal_reads = 0
-        self._read_back: tuple[list[Meal], bool] = ([], False)
+        # The FeederData fields read after a change while a poll runs, which
+        # that poll takes as newer than its own.
+        self._read_back: dict[str, Any] = {}
         # Held by each change from its write to its read back.
         self.changes = asyncio.Lock()
 
@@ -187,7 +196,7 @@ class FeederCoordinator(DataUpdateCoordinator[FeederData]):
             raise UpdateFailed("HomeID feeder registry unavailable") from err
         self._logged.pop("registry", None)
         now = dt_util.utcnow()
-        reads = self._meal_reads
+        self._read_back = {}
         meals = await self._optional("schedule", manager.list_meals)
         history = await self._optional(
             "history", lambda: manager.history(now - LOOKBACK, now)
@@ -196,48 +205,39 @@ class FeederCoordinator(DataUpdateCoordinator[FeederData]):
             "status", lambda: manager.status_events(now - LOOKBACK, now)
         )
         desiccant = await self._optional("desiccant", manager.desiccant)
-        meals_ok = meals is not None
-        if reads != self._meal_reads:
-            # A schedule change was read while this poll ran: its meals are
-            # newer than the ones read above.
-            meals, meals_ok = self._read_back
-        return FeederData(
+        camera: tuple[bool | None] | None = None
+        if self.has_camera:
+            camera = await self._optional("camera", lambda: _read_camera(manager))
+        data = FeederData(
             meals=meals or [],
-            meals_ok=meals_ok,
+            meals_ok=meals is not None,
             history=history or [],
             history_ok=history is not None,
             status_events=status or [],
             status_ok=status is not None,
             desiccant=desiccant,
-            # The app shows meal times in the phone's zone, which onboarding
-            # also stores on the home; HA's zone stands in when HomeID sends
-            # none.
-            time_zone=manager.time_zone or self.hass.config.time_zone,
+            camera=camera[0] if camera else None,
+            camera_ok=camera is not None,
+            time_zone=self.home_zone(manager),
             time_zone_from_home=bool(manager.time_zone),
         )
+        return replace(data, **self._read_back)
+
+    def home_zone(self, manager: MealManager) -> str | None:
+        """The zone of the home's meal times and days.
+
+        The app uses the phone's zone, which onboarding also stores on the
+        home; HA's zone stands in when HomeID sends none.
+        """
+        return manager.time_zone or self.hass.config.time_zone
 
     async def refresh_meals(self) -> None:
-        """Read the meals again after a schedule change.
-
-        Never raises: an expired login is left to the next poll, which
-        starts the reauth. After a failed poll nothing is stored, since
-        storing would make the entities of the other parts available again
-        on old data.
-        """
-        try:
-            manager = await self.meal_manager()
-            meals = await manager.list_meals()
-        except FEEDER_ERRORS as err:
-            self._log("schedule", err)
+        """Read the meals again after a schedule change."""
+        meals = await self._read_again("schedule", lambda manager: manager.list_meals())
+        if meals is None:
             self.forget_meals()
-            return
-        except CloudAuthError:
-            # The reauth is left to the next poll; the meals held may
-            # predate the change all the same.
-            self.forget_meals()
-            return
-        self._logged.pop("schedule", None)
-        self._keep_read_back(meals, True)
+        else:
+            self._keep_read_back(meals=meals, meals_ok=True)
 
     def forget_meals(self) -> None:
         """Leave the meals unknown until the next poll.
@@ -245,17 +245,59 @@ class FeederCoordinator(DataUpdateCoordinator[FeederData]):
         For a change whose outcome is not known: the meals held may predate
         it, and an edit built on them could undo it.
         """
-        self._keep_read_back(self.data.meals if self.data else [], False)
+        meals = self.data.meals if self.data else []
+        self._keep_read_back(meals=meals, meals_ok=False)
 
-    def _keep_read_back(self, meals: list[Meal], meals_ok: bool) -> None:
-        # Kept and counted also after a failed poll, for the poll after it,
-        # which may have read the meals before the change.
-        self._meal_reads += 1
-        self._read_back = (meals, meals_ok)
-        if self.data is not None and self.last_update_success:
-            self.async_set_updated_data(
-                replace(self.data, meals=meals, meals_ok=meals_ok)
+    async def refresh_camera(self) -> None:
+        """Read the camera switch again after a change."""
+        camera = await self._read_again("camera", _read_camera)
+        if camera is None:
+            self.forget_camera()
+        else:
+            self._keep_read_back(camera=camera[0], camera_ok=True)
+
+    def forget_camera(self) -> None:
+        """Leave the camera unknown until the next poll."""
+        self._keep_read_back(camera=None, camera_ok=False)
+
+    async def refresh_desiccant(self) -> None:
+        """Read the desiccant dates again after a reset."""
+        self._keep_read_back(
+            desiccant=await self._read_again(
+                "desiccant", lambda manager: manager.desiccant()
             )
+        )
+
+    def forget_desiccant(self) -> None:
+        """Leave the desiccant dates unknown until the next poll."""
+        self._keep_read_back(desiccant=None)
+
+    async def _read_again(
+        self, stage: str, read: Callable[[MealManager], Awaitable[_T]]
+    ) -> _T | None:
+        """Read one part after a change to it, None when that fails.
+
+        Never raises: an expired login is left to the next poll, which
+        starts the reauth.
+        """
+        try:
+            result = await read(await self.meal_manager())
+        except FEEDER_ERRORS as err:
+            self._log(stage, err)
+            return None
+        except CloudAuthError:
+            return None
+        self._logged.pop(stage, None)
+        return result
+
+    def _keep_read_back(self, **fields: Any) -> None:
+        # Kept also after a failed poll, for the poll after it, which may
+        # have read the part before the change. Not stored then, since that
+        # would make the entities of the other parts available again on old
+        # data.
+        self._read_back.update(fields)
+        if self.data is not None and self.last_update_success:
+            self.async_set_updated_data(replace(self.data, **fields))
 
     async def _optional(
         self, stage: str, call: Callable[[], Awaitable[_T]]
@@ -279,6 +321,7 @@ class FeederCoordinator(DataUpdateCoordinator[FeederData]):
             "Invalid identifier": "identifier",
             "Unsupported HomeID list response": "list_shape",
             "Unsupported desiccant timer response": "desiccant_shape",
+            "Unsupported camera setting response": "camera_shape",
             "Invalid feeding event text": "event_text",
             "Invalid feeding event amount": "event_amount",
             "Conflicting event identity": "event_duplicate",
@@ -296,6 +339,67 @@ class FeederCoordinator(DataUpdateCoordinator[FeederData]):
         if self._logged.get(stage) != reason:
             _LOGGER.warning("HomeID feeder %s unavailable (%s)", stage, reason)
             self._logged[stage] = reason
+
+
+async def _read_camera(manager: MealManager) -> tuple[bool | None]:
+    # Boxed, since None is a value here: HomeID holds none.
+    return (await manager.camera(),)
+
+
+async def apply_change(
+    coordinator: FeederCoordinator,
+    change: Callable[[MealManager], Awaitable[None]],
+    refresh: Callable[[], Awaitable[None]],
+    unconfirmed: str,
+    cancelled: Callable[[], None],
+    conflict: str | None = None,
+) -> None:
+    """Send one change, then read again whatever happened.
+
+    A write that was not confirmed may still have been applied, so the
+    read follows it too. ``cancelled`` runs when the action is cancelled
+    before it ends, and ``conflict`` is the message for a 409. Changes go
+    one at a time, so each starts from what the one before it read back.
+    """
+    async with coordinator.changes:
+        try:
+            manager = await coordinator.meal_manager()
+        except FEEDER_ERRORS as err:  # before CloudAuthError, its base class
+            raise HomeAssistantError("HomeID cloud unavailable") from err
+        except CloudAuthError as err:
+            raise HomeAssistantError("HomeID login expired") from err
+        try:
+            await _send(manager, change, refresh, unconfirmed, conflict)
+        except asyncio.CancelledError:
+            # Cancelled by a script stop or a restarted automation: the write
+            # may have been applied and its read back is missing.
+            cancelled()
+            raise
+
+
+async def _send(
+    manager: MealManager,
+    change: Callable[[MealManager], Awaitable[None]],
+    refresh: Callable[[], Awaitable[None]],
+    unconfirmed: str,
+    conflict: str | None,
+) -> None:
+    try:
+        await change(manager)
+    except MealsError as err:
+        # Raised before anything is sent; its messages are fixed text.
+        raise ServiceValidationError(str(err)) from err
+    except FeederHTTPError as err:
+        await refresh()
+        if conflict is not None and err.status == 409:
+            raise HomeAssistantError(conflict) from err
+        raise HomeAssistantError(unconfirmed) from err
+    except FEEDER_ERRORS as err:
+        await refresh()
+        raise HomeAssistantError(unconfirmed) from err
+    except CloudAuthError as err:
+        raise HomeAssistantError("HomeID login expired") from err
+    await refresh()
 
 
 async def async_setup_feeder_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -337,6 +441,10 @@ def feeder_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any
         "status_available": data.status_ok if data else None,
         "status_types": sorted(data.status) if data else None,
         "desiccant_available": data.desiccant is not None if data else None,
+        # As the switch: HomeID read and holds a camera setting.
+        "camera_available": (
+            data.camera_ok and data.camera is not None if data else None
+        ),
         "home_time_zone_known": data.time_zone_from_home if data else None,
         "feed_supported": bool(coordinator and coordinator.feed),
         "tuya_logged_in": bool(

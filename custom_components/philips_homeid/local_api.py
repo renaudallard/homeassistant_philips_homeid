@@ -659,9 +659,9 @@ class PhilipsLocalAPI:
         port = self._airfryer_port(device)
 
         if port in VENUS_STYLE_PORTS:
-            # Venus 3-step start: precook → settings → cooking. The Venus
-            # control port has no writable temp_unit field, so the command
-            # never carries one (APK VenusCookingIdleConverter, issue #27).
+            # Venus 3-step start: precook → settings → cooking. temp and
+            # time_seconds are what the appliance just reported, so the
+            # temperature is in its own unit already.
             precook: dict[str, Any] = {
                 "status": AIRFRYER_STATUS_PRECOOK,
                 "method": 0,
@@ -832,8 +832,7 @@ class PhilipsLocalAPI:
         """
         port = self._airfryer_port(device)
         if port in VENUS_STYLE_PORTS:
-            # No temp_unit: the command carries no temperature, and the Venus
-            # control port has no writable temp_unit field anyway.
+            # No temp_unit: the command carries no temperature, as in the app.
             data: dict[str, Any] = {
                 "total_time": time_seconds,
                 "method": keep_warm_method_for_port(port),

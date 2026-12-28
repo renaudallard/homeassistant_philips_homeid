@@ -337,7 +337,7 @@ The integration also has air purifier entities for other property names (PM1.0/P
 | Button | Keep Warm | Start keep warm mode (1 hour default) |
 | Button | Refresh Recipes | Re-fetch recipe names, the AutoCook catalog and My Presets from the cloud (asks for a cloud login if the device has none) |
 | Button | Send AutoCook Program | Send the selected built-in AutoCook program to the device (Venus local only) |
-| Number | Set Temperature / Cook Time | Adjustable settings |
+| Number | Set Temperature / Cook Time | Adjustable settings. On a Venus these and Set Probe Temperature are refused while the settings are being changed on the air fryer's own screen (status `parasetting`) |
 | Number | Set Air Speed | 1=LOW, 2=HIGH (Venus only) |
 | Number | Set Probe Temperature | Target probe temp (Venus only). Choosing a cooking method or running `start_cooking` goes back to a cook without the probe |
 | Number | Keep Warm Duration / Temperature | Keep warm settings |
@@ -477,7 +477,8 @@ time, it reports success and logs a warning. The recipe format is described in
 
 `start_cooking` sets the temperature and time and starts the cook, in one
 step. The air fryer must be idle: a running or paused cook is refused, as is
-an air fryer that does not take the settings.
+an air fryer that does not take the settings or whose settings are being
+changed on its own screen.
 
 | Field | Description |
 |---|---|

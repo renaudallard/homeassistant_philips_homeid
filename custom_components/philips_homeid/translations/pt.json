@@ -1037,6 +1037,9 @@
     "airfryer_already_cooking": {
       "message": "A airfryer já está a cozinhar. Pare primeiro a confeção."
     },
+    "airfryer_being_edited": {
+      "message": "As definições estão a ser alteradas na própria airfryer. Termine primeiro aí e tente novamente."
+    },
     "airfryer_not_cooking": {
       "message": "A airfryer não está a cozinhar."
     },

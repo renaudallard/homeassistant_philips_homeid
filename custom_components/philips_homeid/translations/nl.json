@@ -1037,6 +1037,9 @@
     "airfryer_already_cooking": {
       "message": "De airfryer is al bezig. Stop eerst de bereiding."
     },
+    "airfryer_being_edited": {
+      "message": "De instellingen worden nu op de airfryer zelf gewijzigd. Rond dat daar eerst af en probeer het dan opnieuw."
+    },
     "airfryer_not_cooking": {
       "message": "De airfryer is niet bezig."
     },

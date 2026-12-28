@@ -25,6 +25,7 @@ class _Fryer:
         PhilipsHomeIDCoordinator.async_airfryer_update_settings
     )
     _airfryer_now = PhilipsHomeIDCoordinator._airfryer_now
+    _airfryer_unless_edited = PhilipsHomeIDCoordinator._airfryer_unless_edited
     _get_airfryer_status = PhilipsHomeIDCoordinator._get_airfryer_status
     _current_raw_temp_unit = PhilipsHomeIDCoordinator._current_raw_temp_unit
     _fusion_control_has_temp_unit = (
@@ -135,3 +136,107 @@ async def test_a_start_keeps_a_probe_cook_and_a_manual_one(flag, settings):
         settings,
         {"status": "cooking"},
     ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", [{"temp": 200}, {"time_seconds": 300}])
+@pytest.mark.parametrize("polled", ["parasetting", "mainmenu", "cooking"])
+async def test_a_change_is_refused_while_the_screen_is_in_use(polled, change):
+    """The last poll can predate the screen being opened."""
+    fryer = _Fryer(polled, now="parasetting")
+
+    with pytest.raises(HomeAssistantError) as err:
+        await fryer.async_airfryer_update_settings(**change)
+
+    assert err.value.translation_key == "airfryer_being_edited"
+    assert fryer.sent == []
+
+
+@pytest.mark.asyncio
+async def test_a_change_goes_out_once_the_screen_was_left():
+    """The last poll may still say parasetting."""
+    fryer = _Fryer("parasetting", now="precook")
+
+    assert await fryer.async_airfryer_update_settings(time_seconds=300) is True
+
+    assert [data["total_time"] for data in fryer.sent] == [300]
+
+
+@pytest.mark.asyncio
+async def test_a_change_fails_on_an_airfryer_that_does_not_answer():
+    """Its status is unknown, and the write would only wait out a timeout too."""
+    fryer = _Fryer("precook")
+
+    with pytest.raises(HomeAssistantError) as err:
+        await fryer.async_airfryer_update_settings(time_seconds=300)
+
+    assert err.value.translation_key == "command_failed"
+    assert fryer.sent == []
+
+
+@pytest.mark.asyncio
+async def test_a_spectre_is_not_read_first():
+    fryer = _Fryer("idle", now="idle", port=PORT_AIRFRYER)
+
+    assert await fryer.async_airfryer_update_settings(temp=200) is True
+
+    assert fryer.reads == 0
+
+
+@pytest.mark.asyncio
+async def test_a_fusion_venus_goes_by_the_status_it_pushed():
+    fryer = _Fryer("parasetting", fusion=True)
+
+    with pytest.raises(HomeAssistantError) as err:
+        await fryer.async_airfryer_update_settings(temp=200)
+
+    assert err.value.translation_key == "airfryer_being_edited"
+    assert fryer.sent == []
+    assert fryer.reads == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fusion", [False, True])
+async def test_a_cook_is_not_started_on_settings_it_would_not_take(fusion):
+    """The start would run on whatever the airfryer's screen shows."""
+    fryer = _Fryer("parasetting", now="parasetting", fusion=fusion)
+
+    with pytest.raises(HomeAssistantError) as err:
+        await fryer.async_airfryer_cook(180, 900)
+
+    assert err.value.translation_key == "airfryer_being_edited"
+    assert fryer.sent == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fusion", [False, True])
+async def test_a_probe_target_is_refused_as_well(fusion):
+    fryer = _Fryer("parasetting", now="parasetting", fusion=fusion)
+
+    with pytest.raises(HomeAssistantError) as err:
+        await fryer.async_airfryer_set_settings(probe_temp=65)
+
+    assert err.value.translation_key == "airfryer_being_edited"
+    assert fryer.sent == []
+
+
+@pytest.mark.asyncio
+async def test_the_air_speed_is_still_sent():
+    """An HD9880 took a new air speed in parasetting."""
+    fryer = _Fryer("parasetting", now="parasetting")
+
+    assert await fryer.async_airfryer_set_settings(airspeed=1) is True
+
+    assert fryer.sent == [{"status": "setting", "airspeed": 1, "temp_unit": False}]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fusion", [False, True])
+async def test_a_preset_is_refused_like_the_values_it_carries(fusion):
+    fryer = _Fryer("parasetting", now="parasetting", fusion=fusion)
+
+    with pytest.raises(HomeAssistantError) as err:
+        await fryer.async_apply_my_preset("Fries")
+
+    assert err.value.translation_key == "airfryer_being_edited"
+    assert fryer.sent == []

@@ -1037,6 +1037,9 @@
     "airfryer_already_cooking": {
       "message": "La freidora de aire ya está cocinando. Detén primero la cocción."
     },
+    "airfryer_being_edited": {
+      "message": "Se están cambiando los ajustes en la propia freidora de aire. Termina primero allí y vuelve a intentarlo."
+    },
     "airfryer_not_cooking": {
       "message": "La freidora de aire no está cocinando."
     },

@@ -23,6 +23,8 @@ class _Stub:
     )
     _current_raw_temp_unit = PhilipsHomeIDCoordinator._current_raw_temp_unit
     _get_airfryer_status = PhilipsHomeIDCoordinator._get_airfryer_status
+    _airfryer_now = PhilipsHomeIDCoordinator._airfryer_now
+    _airfryer_unless_edited = PhilipsHomeIDCoordinator._airfryer_unless_edited
     is_airfryer_cooking = PhilipsHomeIDCoordinator.is_airfryer_cooking
     _is_airfryer_paused = PhilipsHomeIDCoordinator._is_airfryer_paused
 

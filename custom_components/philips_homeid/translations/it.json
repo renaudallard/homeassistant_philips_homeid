@@ -1037,6 +1037,9 @@
     "airfryer_already_cooking": {
       "message": "La friggitrice ad aria sta già cuocendo. Interrompi prima la cottura."
     },
+    "airfryer_being_edited": {
+      "message": "Le impostazioni sono in corso di modifica sulla friggitrice ad aria stessa. Finisci prima lì, poi riprova."
+    },
     "airfryer_not_cooking": {
       "message": "La friggitrice ad aria non sta cuocendo."
     },

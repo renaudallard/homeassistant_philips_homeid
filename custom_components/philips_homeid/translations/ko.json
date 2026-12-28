@@ -1037,6 +1037,9 @@
     "airfryer_already_cooking": {
       "message": "에어프라이어가 이미 조리 중입니다. 먼저 조리를 중지하세요."
     },
+    "airfryer_being_edited": {
+      "message": "에어프라이어 본체에서 설정을 변경하는 중입니다. 먼저 본체에서 변경을 마친 후 다시 시도하세요."
+    },
     "airfryer_not_cooking": {
       "message": "에어프라이어가 조리 중이 아닙니다."
     },

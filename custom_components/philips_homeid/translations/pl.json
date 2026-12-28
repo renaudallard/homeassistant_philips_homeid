@@ -1037,6 +1037,9 @@
     "airfryer_already_cooking": {
       "message": "Frytkownica już gotuje. Najpierw zatrzymaj gotowanie."
     },
+    "airfryer_being_edited": {
+      "message": "Ustawienia są właśnie zmieniane na samej frytkownicy. Najpierw zakończ tam, a potem spróbuj ponownie."
+    },
     "airfryer_not_cooking": {
       "message": "Frytkownica nie gotuje."
     },

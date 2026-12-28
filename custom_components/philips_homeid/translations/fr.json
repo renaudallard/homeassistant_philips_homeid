@@ -1037,6 +1037,9 @@
     "airfryer_already_cooking": {
       "message": "L'airfryer cuit déjà. Arrêtez d'abord la cuisson."
     },
+    "airfryer_being_edited": {
+      "message": "Les réglages sont en cours de modification sur l'airfryer lui-même. Terminez d'abord sur l'appareil, puis réessayez."
+    },
     "airfryer_not_cooking": {
       "message": "L'airfryer ne cuit pas."
     },

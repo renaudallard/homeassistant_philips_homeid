@@ -1037,6 +1037,9 @@
     "airfryer_already_cooking": {
       "message": "The airfryer is already cooking. Stop the cook first."
     },
+    "airfryer_being_edited": {
+      "message": "The settings are being changed on the airfryer itself. Finish there first, then try again."
+    },
     "airfryer_not_cooking": {
       "message": "The airfryer is not cooking."
     },

@@ -25,6 +25,8 @@ class _Stub:
     )
     _current_raw_temp_unit = PhilipsHomeIDCoordinator._current_raw_temp_unit
     _get_airfryer_status = PhilipsHomeIDCoordinator._get_airfryer_status
+    _airfryer_now = PhilipsHomeIDCoordinator._airfryer_now
+    _airfryer_unless_edited = PhilipsHomeIDCoordinator._airfryer_unless_edited
 
     def __init__(self, port):
         self._is_fusion = True

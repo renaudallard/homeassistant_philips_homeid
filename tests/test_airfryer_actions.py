@@ -19,6 +19,8 @@ class _Fryer:
     airfryer_finish_time = PhilipsHomeIDCoordinator.airfryer_finish_time
     _update_finish_time = PhilipsHomeIDCoordinator._update_finish_time
     _get_airfryer_status = PhilipsHomeIDCoordinator._get_airfryer_status
+    _airfryer_now = PhilipsHomeIDCoordinator._airfryer_now
+    _airfryer_unless_edited = PhilipsHomeIDCoordinator._airfryer_unless_edited
     is_airfryer_cooking = PhilipsHomeIDCoordinator.is_airfryer_cooking
     celsius_bound_in_device_unit = PhilipsHomeIDCoordinator.celsius_bound_in_device_unit
     airfryer_temperature_unit = PhilipsHomeIDCoordinator.airfryer_temperature_unit
@@ -32,6 +34,9 @@ class _Fryer:
         self._settings_ok = settings_ok
         self._reaches_setting = reaches_setting
         self.calls = []
+
+    def airfryer_style_port(self):
+        return "airfryer"
 
     async def async_airfryer_set_settings(self, **kwargs):
         self.calls.append(("settings", kwargs))

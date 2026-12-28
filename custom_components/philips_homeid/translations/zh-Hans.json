@@ -1037,6 +1037,9 @@
     "airfryer_already_cooking": {
       "message": "空气炸锅已在烹饪。请先停止烹饪。"
     },
+    "airfryer_being_edited": {
+      "message": "正在空气炸锅本体上更改设置。请先在本体上完成操作，然后重试。"
+    },
     "airfryer_not_cooking": {
       "message": "空气炸锅未在烹饪。"
     },

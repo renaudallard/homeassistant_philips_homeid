@@ -681,6 +681,7 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="airfryer_already_cooking"
             )
+        await self._airfryer_unless_edited()
         if not await self.async_airfryer_set_settings(
             temp=temp, time_seconds=time_seconds
         ):
@@ -766,6 +767,8 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         Sends settings with status=setting. If device is in standby,
         wakes it to idle first (APK SpectreCookingIdleConverter).
         """
+        if temp is not None or time_seconds is not None or probe_temp is not None:
+            await self._airfryer_unless_edited()
         if self._is_fusion:
             props: dict[str, Any] = {}
             if temp is not None:
@@ -1485,6 +1488,7 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         temp_unit_fahrenheit: bool = False,
     ) -> bool:
         """Update airfryer settings without changing cooking state."""
+        await self._airfryer_unless_edited()
         if self._is_fusion:
             props: dict[str, Any] = {}
             if temp is not None:
@@ -2396,6 +2400,20 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             return airfryer
         polled = self._state.properties.get("airfryer") if self._state else None
         return polled if isinstance(polled, dict) else {}
+
+    async def _airfryer_unless_edited(self) -> dict[str, Any]:
+        """Return the airfryer's values, or raise while it is set on its screen.
+
+        A Venus is then in parasetting. The app locks its time, temperature and
+        probe target fields, and an HD9880 kept its own time without an error
+        (issue #63).
+        """
+        airfryer = await self._airfryer_now()
+        if airfryer.get("status") == AIRFRYER_STATUS_PARASETTING:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="airfryer_being_edited"
+            )
+        return airfryer
 
     def _current_raw_temp_unit(self) -> bool | None:
         """Return the device's current raw temp_unit, or None if unknown.

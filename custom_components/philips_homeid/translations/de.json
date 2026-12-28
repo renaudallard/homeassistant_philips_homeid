@@ -1037,6 +1037,9 @@
     "airfryer_already_cooking": {
       "message": "Die Heißluftfritteuse gart bereits. Beende zuerst den Garvorgang."
     },
+    "airfryer_being_edited": {
+      "message": "Die Einstellungen werden gerade an der Heißluftfritteuse selbst geändert. Beende das zuerst dort und versuche es dann erneut."
+    },
     "airfryer_not_cooking": {
       "message": "Die Heißluftfritteuse gart gerade nicht."
     },

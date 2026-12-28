@@ -1037,6 +1037,9 @@
     "airfryer_already_cooking": {
       "message": "Airfryern tillagar redan. Stoppa tillagningen först."
     },
+    "airfryer_being_edited": {
+      "message": "Inställningarna ändras just nu på själva airfryern. Avsluta där först och försök sedan igen."
+    },
     "airfryer_not_cooking": {
       "message": "Airfryern tillagar inget."
     },

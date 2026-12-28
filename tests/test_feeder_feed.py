@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.philips_homeid.feeder_feed import FeederFeed
+from custom_components.philips_homeid.feeder_feed import DATA_FEEDER_FEED, FeederFeed
 from custom_components.philips_homeid.tuya_api import (
     TuyaError,
     TuyaSession,
@@ -43,6 +43,9 @@ class FakeSession:
     async def alive(self):
         self.alive_checks += 1
         return self.alive_result
+
+    async def device_dps(self, home, device_id):
+        return {}
 
     async def publish(self, device_id, dps):
         self.published.append((device_id, dps))
@@ -245,6 +248,19 @@ async def test_unknown_country_falls_back_and_is_kept(tenant):
     cloud.homeid_discovery.assert_awaited_once()
 
 
+@pytest.mark.asyncio
+async def test_a_new_ha_country_is_looked_up_again():
+    session = FakeSession()
+    feed, _, cloud = make_feed(session, country="NL")
+    with patch(CLOUD, return_value=cloud):
+        await feed.feed(1)
+        session.forget()
+        feed._hass.config.country = "BE"
+        await feed.feed(1)
+    assert [dial for _, dial in session.logins] == ["31", "32"]
+    assert cloud.homeid_discovery.await_count == 2
+
+
 @pytest.mark.parametrize(
     "tenant",
     [{}, {"spaces": []}, {"spaces": "x"}],
@@ -270,3 +286,113 @@ async def test_malformed_dial_code_is_not_sent(dial):
     with patch(CLOUD, return_value=cloud):
         await feed.feed(1)
     assert session.logins == [("id-token", "31")]
+
+
+def reload(feed):
+    """The feed a coordinator set up again gets."""
+    hass = feed._hass
+    hass.data = {DATA_FEEDER_FEED: {"entry": feed}}
+    again = FeederFeed.for_entry(hass, "entry", MagicMock(), "tuya-1", "PAW5320")
+    assert again is feed
+
+
+DOWN: dict = {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("use", ["feed", "read"])
+@pytest.mark.parametrize(
+    ("steps", "dials"),
+    [
+        # Each step is HA's country and HomeID's answer after a reload.
+        ([("BE", TENANT), ("BE", TENANT), ("BE", DOWN)], ["32"]),
+        ([(None, TENANT), (None, TENANT)], ["31"]),
+        ([(None, TENANT), ("NL", TENANT)], ["31"]),
+        ([(None, TENANT), ("BE", TENANT), ("BE", TENANT)], ["31", "32"]),
+        ([("NL", TENANT), ("BE", TENANT)], ["31", "32"]),
+        # The app's fallback stands in while HomeID does not answer.
+        ([("NL", DOWN), ("NL", DOWN), ("NL", TENANT)], ["31"]),
+        ([("BE", DOWN), ("BE", DOWN), ("BE", TENANT)], ["31", "32"]),
+        ([("BE", TENANT), ("NL", DOWN), ("BE", DOWN)], ["32", "31", "32"]),
+    ],
+)
+async def test_a_reload_logs_in_again_only_for_another_dial_code(use, steps, dials):
+    session = FakeSession()
+    feed, _, cloud = make_feed(session)
+    with patch(CLOUD, return_value=cloud):
+        for country, answer in steps:
+            feed._hass.config.country = country
+            cloud.homeid_discovery.return_value = answer
+            reload(feed)
+            for _ in range(2):
+                # A read that had to wait for its login would raise.
+                await (feed.feed(1) if use == "feed" else feed.read(42))
+    assert [dial for _, dial in session.logins] == dials
+
+
+@pytest.mark.asyncio
+async def test_another_country_needs_no_reload_and_is_not_asked_for_on_each_use():
+    session = FakeSession()
+    feed, _, cloud = make_feed(session, country="NL")
+    with patch(CLOUD, return_value=cloud):
+        await feed.feed(1)
+        feed._hass.config.country = "BE"
+        await feed.feed(1)
+        assert [dial for _, dial in session.logins] == ["31", "32"]
+        cloud.homeid_discovery.reset_mock()
+        cloud.homeid_discovery.return_value = DOWN
+        feed._hass.config.country = "NL"
+        for _ in range(3):
+            await feed.feed(1)
+    # Once to compare the code and once for the login that followed.
+    assert cloud.homeid_discovery.await_count == 2
+    assert [dial for _, dial in session.logins] == ["31", "32", "31"]
+
+
+@pytest.mark.asyncio
+async def test_a_country_set_during_a_login_is_compared_by_the_next_use():
+    session = FakeSession()
+    feed, owner, cloud = make_feed(session, country="NL")
+
+    async def id_token():
+        feed._hass.config.country = "BE"
+        reload(feed)
+        return "id-token"
+
+    owner.id_token.side_effect = id_token
+    with patch(CLOUD, return_value=cloud):
+        await feed.feed(1)
+        await feed.feed(1)
+    assert [dial for _, dial in session.logins] == ["31", "32"]
+
+
+@pytest.mark.asyncio
+async def test_a_refused_login_still_waits_after_a_reload():
+    session = FakeSession()
+    session.login = AsyncMock(side_effect=TuyaError("refused"))
+    feed, _, cloud = make_feed(session)
+    with patch(CLOUD, return_value=cloud):
+        with pytest.raises(TuyaError, match="refused"):
+            await feed.read(42)
+        reload(feed)
+        with pytest.raises(TuyaError, match="postponed"):
+            await feed.read(42)
+    session.login.assert_awaited_once()
+
+
+def test_an_entry_keeps_its_session_until_discarded():
+    hass = MagicMock()
+    hass.data = {}
+    owner = MagicMock()
+    with patch("custom_components.philips_homeid.feeder_feed.async_get_clientsession"):
+        feed = FeederFeed.for_entry(hass, "entry", owner, "tuya-1", "PAW5320")
+        # A reload builds a new coordinator, which gets the same session.
+        assert FeederFeed.for_entry(hass, "entry", owner, "tuya-1", "PAW5320") is feed
+        assert (
+            FeederFeed.for_entry(hass, "other", owner, "tuya-2", "PAW5320") is not feed
+        )
+        FeederFeed.discard(hass, "entry")
+        assert (
+            FeederFeed.for_entry(hass, "entry", owner, "tuya-1", "PAW5320") is not feed
+        )
+    FeederFeed.discard(hass, "missing")

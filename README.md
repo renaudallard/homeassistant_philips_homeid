@@ -488,7 +488,8 @@ changed on its own screen.
 
 `add_cooking_time` lengthens the running or paused cook by `duration`, or
 shortens it when `duration` is negative. At least a minute must be left, and
-it cannot lengthen a cook past 10 hours in total.
+it cannot lengthen a cook past 10 hours in total. It is refused as well while
+the settings are being changed on the air fryer's own screen.
 
 ```yaml
 action: philips_homeid.start_cooking

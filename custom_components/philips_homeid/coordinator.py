@@ -674,14 +674,11 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
                     "unit": self.airfryer_temperature_unit(),
                 },
             )
-        if self._get_airfryer_status() in (
-            AIRFRYER_STATUS_COOKING,
-            AIRFRYER_STATUS_PAUSED,
-        ):
+        airfryer = await self._airfryer_unless_edited()
+        if airfryer.get("status") in (AIRFRYER_STATUS_COOKING, AIRFRYER_STATUS_PAUSED):
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="airfryer_already_cooking"
             )
-        await self._airfryer_unless_edited()
         if not await self.async_airfryer_set_settings(
             temp=temp, time_seconds=time_seconds
         ):
@@ -700,8 +697,8 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
 
         Writes the new total time, as the time setting does mid-cook.
         """
-        airfryer = self._state.properties.get("airfryer") if self._state else None
-        if not isinstance(airfryer, dict) or self._get_airfryer_status() not in (
+        airfryer = await self._airfryer_unless_edited()
+        if airfryer.get("status") not in (
             AIRFRYER_STATUS_COOKING,
             AIRFRYER_STATUS_PAUSED,
         ):
@@ -1488,7 +1485,7 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         temp_unit_fahrenheit: bool = False,
     ) -> bool:
         """Update airfryer settings without changing cooking state."""
-        await self._airfryer_unless_edited()
+        airfryer = await self._airfryer_unless_edited()
         if self._is_fusion:
             props: dict[str, Any] = {}
             if temp is not None:
@@ -1517,13 +1514,14 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
                     props["status"] = status
                 return await self._mqtt_command("control", props)
             return True
-        cooking = self.is_airfryer_cooking()
         result = await self.api.airfryer_update_settings(
             self.device_info,
             temp,
             time_seconds,
             temp_unit_fahrenheit,
-            cooking,
+            # A Venus is paused and resumed around the change, and the resume
+            # would start a cook that has ended since the last poll again.
+            airfryer.get("status") == AIRFRYER_STATUS_COOKING,
             raw_temp_unit=self._current_raw_temp_unit(),
         )
         if result:

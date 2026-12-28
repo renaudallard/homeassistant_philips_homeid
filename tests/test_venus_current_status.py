@@ -19,6 +19,7 @@ class _Fryer:
 
     async_airfryer_start = PhilipsHomeIDCoordinator.async_airfryer_start
     async_airfryer_cook = PhilipsHomeIDCoordinator.async_airfryer_cook
+    async_airfryer_add_time = PhilipsHomeIDCoordinator.async_airfryer_add_time
     async_apply_my_preset = PhilipsHomeIDCoordinator.async_apply_my_preset
     async_airfryer_set_settings = PhilipsHomeIDCoordinator.async_airfryer_set_settings
     async_airfryer_update_settings = (
@@ -239,4 +240,70 @@ async def test_a_preset_is_refused_like_the_values_it_carries(fusion):
         await fryer.async_apply_my_preset("Fries")
 
     assert err.value.translation_key == "airfryer_being_edited"
+    assert fryer.sent == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("now", ["finish", "mainmenu", "standby", "pause"])
+async def test_a_change_does_not_restart_a_cook_that_ended_since_the_poll(now):
+    fryer = _Fryer("cooking", now=now)
+
+    assert await fryer.async_airfryer_update_settings(time_seconds=300) is True
+
+    assert fryer.sent == [{"temp_unit": False, "total_time": 300}]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("polled", ["parasetting", "precook", "pause"])
+async def test_a_cook_that_began_since_the_poll_is_paused_for_the_change(polled):
+    fryer = _Fryer(polled, now="cooking")
+
+    assert await fryer.async_airfryer_update_settings(time_seconds=300) is True
+
+    assert fryer.sent == [
+        {"status": "pause"},
+        {"temp_unit": False, "total_time": 300},
+        {"status": "cooking"},
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("now", ["cooking", "pause"])
+async def test_a_cook_is_not_set_over_one_that_began_since_the_poll(now):
+    fryer = _Fryer("mainmenu", now=now)
+
+    with pytest.raises(HomeAssistantError) as err:
+        await fryer.async_airfryer_cook(180, 900)
+
+    assert err.value.translation_key == "airfryer_already_cooking"
+    assert fryer.sent == []
+
+
+@pytest.mark.asyncio
+async def test_time_is_added_to_what_the_cook_has_now():
+    fryer = _Fryer("cooking", now="cooking", total_time=900, disp_time=700)
+    fryer._state.properties["airfryer"].update(time=600, cur_time=30)
+
+    assert await fryer.async_airfryer_add_time(-60) is True
+
+    assert fryer.sent[1] == {"temp_unit": False, "total_time": 840}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("polled", "now", "reason"),
+    [
+        ("cooking", "finish", "airfryer_not_cooking"),
+        ("cooking", "parasetting", "airfryer_being_edited"),
+        ("parasetting", "parasetting", "airfryer_being_edited"),
+    ],
+)
+async def test_time_is_not_added_without_a_cook(polled, now, reason):
+    fryer = _Fryer(polled, now=now, total_time=900, disp_time=300)
+    fryer._state.properties["airfryer"].update(time=900, cur_time=300)
+
+    with pytest.raises(HomeAssistantError) as err:
+        await fryer.async_airfryer_add_time(60)
+
+    assert err.value.translation_key == reason
     assert fryer.sent == []

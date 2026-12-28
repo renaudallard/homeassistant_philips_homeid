@@ -610,19 +610,13 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             # No preheat flag here: an HD9875 refuses a start carrying one
             # with NCP port_error, so the cook would not start at all.
             return await self._fusion_airfryer_set_status(AIRFRYER_STATUS_COOKING)
-        # Pass current temp/time from device state for Venus 3-step flow
-        temp = None
-        time_seconds = None
-        if self._state:
-            airfryer = self._state.properties.get("airfryer")
-            if airfryer and isinstance(airfryer, dict):
-                temp = airfryer.get("temp")
-                time_seconds = airfryer.get("time")
+        # The Venus 3-step flow writes the temperature and time again.
+        airfryer = await self._airfryer_now()
         result = await self.api.airfryer_start_cooking(
             self.device_info,
             preheat=self._preheat_enabled,
-            temp=temp,
-            time_seconds=time_seconds,
+            temp=airfryer.get("temp"),
+            time_seconds=airfryer.get("time"),
         )
         if result:
             await self.async_request_refresh()
@@ -693,7 +687,7 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             if not await self._wait_for_status(self._fusion_setting_status):
                 return False
         else:
-            # The local start sends the temperature and time it last read.
+            # Read the settings back, so the entities show what is started.
             await self.async_refresh()
         return await self.async_airfryer_start()
 
@@ -2379,6 +2373,26 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
         if not airfryer or not isinstance(airfryer, dict):
             return ""
         return airfryer.get("status", "")
+
+    async def _airfryer_now(self) -> dict[str, Any]:
+        """Return the airfryer's values, asking a local Venus for them.
+
+        What a command sends to it depends on the values it holds, and it can
+        have been set or have finished since the last poll.
+        """
+        if not self._is_fusion and self.airfryer_style_port() in VENUS_STYLE_PORTS:
+            airfryer = await self.api.get_airfryer_status(self.device_info)
+            if airfryer is None:
+                _LOGGER.error(
+                    "Airfryer at %s gave no status, command not sent",
+                    self.device_info.ip_address,
+                )
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN, translation_key="command_failed"
+                )
+            return airfryer
+        polled = self._state.properties.get("airfryer") if self._state else None
+        return polled if isinstance(polled, dict) else {}
 
     def _current_raw_temp_unit(self) -> bool | None:
         """Return the device's current raw temp_unit, or None if unknown.

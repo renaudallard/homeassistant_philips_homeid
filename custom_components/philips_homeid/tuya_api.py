@@ -423,7 +423,8 @@ class TuyaSession:
         params["sign"] = self._signer.sign(params)
         try:
             return self._reply(action, request_id, key, await self._post(params))
-        except (aiohttp.ClientError, TimeoutError):
+        except (aiohttp.ClientError, TimeoutError, RuntimeError):
+            # RuntimeError is a session closed as HA stops.
             failure = TuyaError("Tuya request was not confirmed")
         except TuyaError as err:
             failure = _afresh(err)

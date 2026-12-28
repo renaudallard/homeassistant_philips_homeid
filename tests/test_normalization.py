@@ -70,3 +70,18 @@ def test_venus_key_map_consistency():
     """Forward and reverse maps should be consistent."""
     for venus_key, spectre_key in PhilipsLocalAPI._VENUS_KEY_MAP.items():
         assert PhilipsLocalAPI._SPECTRE_KEY_MAP[spectre_key] == venus_key
+
+
+def test_local_venus_flags_keep_their_full_names():
+    """Only the FUSION ports shorten them (probe_rqrd, drw_opn). An HD9880
+    reports probe_required, drawer_open and prev_status on its local port.
+    """
+    flags = {
+        "probe_required": False,
+        "probe_unplugged": True,
+        "drawer_open": False,
+        "prev_status": "precook",
+    }
+
+    assert PhilipsLocalAPI._normalize_venus_command(dict(flags)) == flags
+    assert PhilipsLocalAPI._normalize_venus_response(dict(flags)) == flags

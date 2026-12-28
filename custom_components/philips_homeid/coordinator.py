@@ -617,6 +617,9 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             preheat=self._preheat_enabled,
             temp=airfryer.get("temp"),
             time_seconds=airfryer.get("time"),
+            probe_temp=(
+                airfryer.get("temp_probe") if airfryer.get("probe_required") else None
+            ),
         )
         if result:
             await self.async_request_refresh()

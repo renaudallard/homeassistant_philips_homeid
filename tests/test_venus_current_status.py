@@ -104,3 +104,34 @@ async def test_a_spectre_start_reads_nothing_first():
 
     assert fryer.sent == [{"status": "cooking"}]
     assert fryer.reads == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("flag", "settings"),
+    [
+        (True, {"temp": 200, "temp_probe": 65}),
+        (False, {"temp": 200, "total_time": 300}),
+    ],
+)
+async def test_a_start_keeps_a_probe_cook_and_a_manual_one(flag, settings):
+    """In the app a probe cook has a target and no time. The last poll can
+    predate the target.
+    """
+    fryer = _Fryer(
+        "precook",
+        now="precook",
+        temp=200,
+        total_time=300,
+        temp_probe=65,
+        probe_required=flag,
+    )
+    fryer._state.properties["airfryer"]["probe_required"] = not flag
+
+    assert await fryer.async_airfryer_start() is True
+
+    assert fryer.sent == [
+        {"status": "precook", "method": 0, "probe_required": flag},
+        settings,
+        {"status": "cooking"},
+    ]

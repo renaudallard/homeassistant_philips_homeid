@@ -70,6 +70,7 @@ from .local_models import (  # noqa: F401
     PORT_STATUS,
     PORT_VENUS1AF,
     PORT_VENUSAF,
+    PROBE_PORTS,
     VENUS_STYLE_PORTS,
     LocalDeviceInfo,
     LocalDeviceState,
@@ -520,17 +521,13 @@ class PhilipsLocalAPI:
     # Mapping between Venus and SPECTRE JSON property names.
     # Venus (HD9875/HD9876/HD9880) uses different keys than
     # SPECTRE (HD9280/HD9285/HD9255). Format: {venus_key: spectre_key}
+    # The short names of the FUSION ports (probe_rqrd, drw_opn) do not belong
+    # here: the local port has probe_required and drawer_open in full.
     _VENUS_KEY_MAP: ClassVar[dict[str, str]] = {
         "disp_time": "cur_time",
         "total_time": "time",
         "method": "preset",
         "current_temp": "cur_temp",
-        # Venus abbreviated boolean property names
-        # (from APK VenusStatusPortProperties @SerializedName)
-        "probe_unpl": "probe_unplugged",
-        "probe_rqrd": "probe_required",
-        "drw_opn": "drawer_open",
-        "prev_stat": "prev_status",
     }
     _SPECTRE_KEY_MAP: ClassVar[dict[str, str]] = {
         v: k for k, v in _VENUS_KEY_MAP.items()
@@ -650,11 +647,14 @@ class PhilipsLocalAPI:
         preheat: bool = False,
         temp: int | None = None,
         time_seconds: int | None = None,
+        probe_temp: int | None = None,
     ) -> bool:
         """Start cooking on the airfryer.
 
         Venus uses a 3-step flow: precook → settings → cooking.
         SPECTRE uses a single cooking command.
+
+        probe_temp is the target of a probe cook, which has no time.
         """
         port = self._airfryer_port(device)
 
@@ -664,32 +664,32 @@ class PhilipsLocalAPI:
             # never carries one (APK VenusCookingIdleConverter, issue #27).
             precook: dict[str, Any] = {
                 "status": AIRFRYER_STATUS_PRECOOK,
-                "probe_required": False,
                 "method": 0,
             }
-            # probe_required is the SPECTRE spelling; the Venus port calls it
-            # probe_rqrd, so this has to go through the same normalization
-            # airfryer_set_settings uses or the field is silently dropped.
-            await self._request(
-                device, port, method="PUT", data=self._normalize_venus_command(precook)
-            )
+            if port in PROBE_PORTS:
+                # A probe cook is method 0 as well, so only this tells it from
+                # a manual one. Over FUSION an HD9875 ignores a precook without.
+                precook["probe_required"] = probe_temp is not None
+            await self._request(device, port, method="PUT", data=precook)
 
-            if temp is not None or time_seconds is not None:
-                settings: dict[str, Any] = {}
-                if temp is not None:
-                    settings["temp"] = temp
-                if time_seconds is not None:
-                    settings["total_time"] = time_seconds
-                if (
-                    await self._request(device, port, method="PUT", data=settings)
-                    is None
-                ):
-                    # The start below still runs, so say so rather than let the
-                    # appliance cook on whatever it held before.
-                    _LOGGER.warning(
-                        "Venus settings write rejected; starting the cook with "
-                        "the settings already on the device"
-                    )
+            settings: dict[str, Any] = {}
+            if temp is not None:
+                settings["temp"] = temp
+            if probe_temp is not None:
+                settings["temp_probe"] = probe_temp
+            elif time_seconds is not None:
+                settings["total_time"] = time_seconds
+            if (
+                settings
+                and await self._request(device, port, method="PUT", data=settings)
+                is None
+            ):
+                # The start below still runs, so say so rather than let the
+                # appliance cook on whatever it held before.
+                _LOGGER.warning(
+                    "Venus settings write rejected; starting the cook with "
+                    "the settings already on the device"
+                )
 
             start: dict[str, Any] = {"status": AIRFRYER_STATUS_COOKING}
             if preheat:
@@ -788,6 +788,13 @@ class PhilipsLocalAPI:
             data["temp_unit"] = (
                 raw_temp_unit if raw_temp_unit is not None else temp_unit_fahrenheit
             )
+            if (
+                port in PROBE_PORTS
+                and probe_temp is None
+                and (preset is not None or time_seconds is not None)
+            ):
+                # As in the app, a method or a time is a cook without the probe.
+                data["probe_required"] = False
             data = self._normalize_venus_command(data)
         else:
             # SPECTRE: temp_unit True=Fahrenheit, False=Celsius (standard,

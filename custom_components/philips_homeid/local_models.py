@@ -86,6 +86,9 @@ VENUS_STYLE_PORTS = frozenset(
     {PORT_VENUSAF, PORT_VENUS1AF, PORT_NUTRIMAX, PORT_HERMESAC}
 )
 
+# The ports with a probe_required field. Nutrimax and Hermes have none.
+PROBE_PORTS: frozenset[str] = frozenset({PORT_VENUSAF, PORT_VENUS1AF})
+
 
 def keep_warm_method_for_port(port: str | None) -> int:
     """Return the keep warm cooking-method id for a port's architecture.

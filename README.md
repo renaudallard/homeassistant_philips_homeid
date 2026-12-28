@@ -590,12 +590,13 @@ What you get:
   session, also when the entry is reloaded; a reauth or removing the entry
   drops it. The login names the dial code
   of the HomeID country matching your Home Assistant country, as the app
-  names the country chosen in it (31, the app's default, if none matches).
+  names the country chosen in it (31, the app's default, if none matches),
+  and is made again when that code changes.
   A press sends the feed once and never resends it, since an unreadable
   answer may still come from a feed that reached the feeder. If
   Tuya no longer accepts the session, the press fails and the next one logs
   in again, so check whether food came out before pressing again. A poll
-  logs in at most once every 15 minutes, so a login Tuya refuses is not
+  repeats a login at most once every 15 minutes, so one Tuya refuses is not
   repeated on every poll; a press always tries. A
   successful press means Tuya accepted the command; the dispensed meal
   shows in the feeding history.

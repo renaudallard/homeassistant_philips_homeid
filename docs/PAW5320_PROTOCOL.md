@@ -249,9 +249,10 @@ on hashlib, hmac and cryptography), so nothing extra is installed.
   development still answered after about 69 hours, and a second login did
   not end the first. `petsseries` reports a daily login cap
   (`USER_SESSION_LIMIT`), so the integration logs in again only when Tuya
-  says the session is gone, and a poll logs in at most once every 15
-  minutes, so a login Tuya refuses is not repeated on every poll. A press
-  is never held back.
+  says the session is gone or the login named another dial code than Home
+  Assistant's country has now, and a poll repeats a login at most once
+  every 15 minutes, so one Tuya refuses is not repeated on every poll. A
+  press is never held back.
 - One press sends the feed once. Tuya answers a session it no longer knows
   with `USER_SESSION_LOSS`, or with a reply that opens with neither key, and
   the latter cannot be told from other unreadable replies: Tuya may have

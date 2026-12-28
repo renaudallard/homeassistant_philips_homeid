@@ -125,7 +125,8 @@ class FeederFeed:
 
     Kept in ``hass.data`` like the entry's token owner, since HA builds a new
     coordinator on every reload: a reload neither logs in again nor ends the
-    poll's login wait. A reauth or a removal discards it.
+    poll's login wait. A reauth or a removal discards it, and a login with
+    another dial code than HA's country has now is made again.
     """
 
     def __init__(
@@ -140,6 +141,10 @@ class FeederFeed:
         # The dial code looked up, and the HA country it is for.
         self._dial_code = ""
         self._dial_country = ""
+        # The dial code of the last login, and the HA country it was last
+        # compared for, "" when it has to be compared again.
+        self._login_dial = ""
+        self._compared_for: str | None = ""
         self._poll_login_at = 0.0
         self.portions = MIN_PORTIONS
 
@@ -156,6 +161,9 @@ class FeederFeed:
         feed = feeds.get(entry_id)
         if feed is None:
             feed = feeds[entry_id] = cls(hass, owner, device_id, model)
+        else:
+            # HomeID may not have answered when the session logged in.
+            feed._compared_for = ""
         return feed
 
     @staticmethod
@@ -181,6 +189,7 @@ class FeederFeed:
         async with self._lock:
             if check is not None:
                 await check()
+            await self._compare_dial_code()
             if not self._session.logged_in:
                 await self._login()
             try:
@@ -192,6 +201,7 @@ class FeederFeed:
     async def read(self, home: int) -> dict[str, Any]:
         """The feeder's data points, for the poll."""
         async with self._lock:
+            await self._compare_dial_code()
             if not self._session.logged_in:
                 now = time.monotonic()
                 if now < self._poll_login_at:
@@ -213,10 +223,29 @@ class FeederFeed:
             self._session.forget()
 
     async def _login(self) -> None:
-        dial_code = await self._lookup_dial_code()
-        await self._session.login(await self._owner.id_token(), dial_code)
+        self._login_dial = await self._present_dial_code()
+        await self._session.login(await self._owner.id_token(), self._login_dial)
 
-    async def _lookup_dial_code(self) -> str:
+    async def _compare_dial_code(self) -> None:
+        """End a session whose login named another dial code than the present.
+
+        The new login is no repeat of the last one, so a poll need not wait.
+        """
+        if (
+            self._session.logged_in
+            and self._compared_for != self._hass.config.country
+            and await self._present_dial_code() != self._login_dial
+        ):
+            self._session.forget()
+            self._poll_login_at = 0.0
+
+    async def _present_dial_code(self) -> str:
+        country = self._hass.config.country
+        dial_code = await self._lookup_dial_code(country)
+        self._compared_for = country
+        return dial_code
+
+    async def _lookup_dial_code(self, country: str | None) -> str:
         """The dial code of HA's country, from the spaces the app chooses from.
 
         Kept for that country once the tenant answered, since the session
@@ -226,7 +255,6 @@ class FeederFeed:
         """
         from .cloud_api import PhilipsCloudAPI
 
-        country = self._hass.config.country
         if not country:
             return _DEFAULT_DIAL_CODE
         if self._dial_code and self._dial_country == country:

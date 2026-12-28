@@ -1523,6 +1523,16 @@ class PhilipsHomeIDCoordinator(DataUpdateCoordinator[LocalDeviceState | None]):
             # would start a cook that has ended since the last poll again.
             airfryer.get("status") == AIRFRYER_STATUS_COOKING,
             raw_temp_unit=self._current_raw_temp_unit(),
+            # The start of a probe cook sends no time, so one set before it
+            # has to make it a manual cook or it would be lost.
+            end_probe_cook=time_seconds is not None
+            and bool(airfryer.get("probe_required"))
+            and airfryer.get("status")
+            not in (
+                AIRFRYER_STATUS_COOKING,
+                AIRFRYER_STATUS_PAUSED,
+                AIRFRYER_STATUS_USER_ACTION,
+            ),
         )
         if result:
             await self.async_request_refresh()

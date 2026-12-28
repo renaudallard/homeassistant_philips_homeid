@@ -339,7 +339,7 @@ The integration also has air purifier entities for other property names (PM1.0/P
 | Button | Send AutoCook Program | Send the selected built-in AutoCook program to the device (Venus local only) |
 | Number | Set Temperature / Cook Time | Adjustable settings. On a Venus these and Set Probe Temperature are refused while the settings are being changed on the air fryer's own screen (status `parasetting`) |
 | Number | Set Air Speed | 1=LOW, 2=HIGH (Venus only) |
-| Number | Set Probe Temperature | Target probe temp (Venus only). Choosing a cooking method or running `start_cooking` goes back to a cook without the probe |
+| Number | Set Probe Temperature | Target probe temp (Venus only). Choosing a cooking method or running `start_cooking` goes back to a cook without the probe, and on a local connection so does setting a cook time before the start |
 | Number | Keep Warm Duration / Temperature | Keep warm settings |
 | Select | Cooking Method | Preset selection (architecture-specific) |
 | Select | My Presets | Apply a custom preset created in the Philips HomeID app (cloud login required; SPECTRE airfryers) |

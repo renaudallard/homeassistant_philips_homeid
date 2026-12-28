@@ -307,3 +307,25 @@ async def test_time_is_not_added_without_a_cook(polled, now, reason):
 
     assert err.value.translation_key == reason
     assert fryer.sent == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("now", "probe", "change", "flags"),
+    [
+        ("precook", True, {"time_seconds": 300}, {"probe_required": False}),
+        ("precook", True, {"temp": 200}, {}),
+        ("precook", False, {"time_seconds": 300}, {}),
+        ("pause", True, {"time_seconds": 300}, {}),
+        ("user_action", True, {"time_seconds": 300}, {}),
+        ("cooking", True, {"time_seconds": 300}, {}),
+    ],
+)
+async def test_a_time_set_before_the_start_ends_a_probe_cook(now, probe, change, flags):
+    """The start of a probe cook sends no time, so it would be lost."""
+    fryer = _Fryer(now, now=now, temp_probe=65, probe_required=probe)
+
+    assert await fryer.async_airfryer_update_settings(**change) is True
+
+    sent = {k: v for data in fryer.sent for k, v in data.items()}
+    assert {k: v for k, v in sent.items() if k.startswith("probe")} == flags

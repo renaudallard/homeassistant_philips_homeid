@@ -862,6 +862,7 @@ class PhilipsLocalAPI:
         temp_unit_fahrenheit: bool = False,
         is_cooking: bool = False,
         raw_temp_unit: bool | None = None,
+        end_probe_cook: bool = False,
     ) -> bool:
         """Update airfryer settings without changing cooking state.
 
@@ -872,6 +873,8 @@ class PhilipsLocalAPI:
         raw_temp_unit is the device's current raw temp_unit, echoed
         verbatim to preserve the displayed unit (issue #27); it overrides
         temp_unit_fahrenheit when set.
+
+        end_probe_cook also clears the probe flag of a Venus.
         """
         port = self._airfryer_port(device)
         data: dict[str, Any] = {}
@@ -884,6 +887,8 @@ class PhilipsLocalAPI:
             data["temp_unit"] = (
                 raw_temp_unit if raw_temp_unit is not None else temp_unit_fahrenheit
             )
+            if end_probe_cook:
+                data["probe_required"] = False
             data = self._normalize_venus_command(data)
             if is_cooking:
                 # Venus: pause → set → resume (always try to resume)

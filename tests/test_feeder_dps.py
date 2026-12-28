@@ -221,6 +221,7 @@ async def test_device_dps_without_a_session_sends_nothing():
         ({"tuya": "-7"}, -7),
         ({"tuya": str((1 << 63) - 1)}, (1 << 63) - 1),
         ({"tuya": str(1 << 63)}, None),
+        ({"tuya": "1" * 5000}, None),
         ({"tuya": "12.0"}, None),
         ({"tuya": "1e3"}, None),
         ({"tuya": " 12"}, None),

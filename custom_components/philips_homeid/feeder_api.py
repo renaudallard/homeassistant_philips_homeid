@@ -259,7 +259,10 @@ def _tuya_home(home: dict[str, Any]) -> int | None:
     if isinstance(value, int) and not isinstance(value, bool):
         number = value
     elif isinstance(value, str) and _LONG.fullmatch(value):
-        number = int(value)
+        try:
+            number = int(value)
+        except ValueError:  # more digits than Python converts
+            return None
     else:
         return None
     return number if -(1 << 63) <= number < 1 << 63 else None

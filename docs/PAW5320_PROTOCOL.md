@@ -184,7 +184,7 @@ app and are not read.
 The app resets the timer from its desiccant bag screen with `POST` on the
 same path and `{"lastReplacedDate": "YYYY-MM-DD"}`, the day picked there.
 The integration's button sends today in the home's time zone (Home
-Assistant's when HomeID gives none) and reads the feeder again afterwards.
+Assistant's when HomeID gives none) and reads the timer again afterwards.
 A home zone that is not an IANA name is refused before anything is sent,
 as it is for the meals.
 

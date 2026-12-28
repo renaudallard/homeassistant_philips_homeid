@@ -157,10 +157,9 @@ class FeederCoordinator(DataUpdateCoordinator[FeederData]):
         self._device: FeederDevice | None = None
         self._manager_until = 0.0
         self._logged: dict[str, str] = {}
-        # Counts the meal reads after a change and keeps the last, which a
-        # poll running meanwhile takes as newer than its own.
-        self._meal_reads = 0
-        self._read_back: tuple[list[Meal], bool] = ([], False)
+        # The FeederData fields read after a change while a poll runs, which
+        # that poll takes as newer than its own.
+        self._read_back: dict[str, Any] = {}
         # Held by each change from its write to its read back.
         self.changes = asyncio.Lock()
 
@@ -197,7 +196,7 @@ class FeederCoordinator(DataUpdateCoordinator[FeederData]):
             raise UpdateFailed("HomeID feeder registry unavailable") from err
         self._logged.pop("registry", None)
         now = dt_util.utcnow()
-        reads = self._meal_reads
+        self._read_back = {}
         meals = await self._optional("schedule", manager.list_meals)
         history = await self._optional(
             "history", lambda: manager.history(now - LOOKBACK, now)
@@ -206,22 +205,12 @@ class FeederCoordinator(DataUpdateCoordinator[FeederData]):
             "status", lambda: manager.status_events(now - LOOKBACK, now)
         )
         desiccant = await self._optional("desiccant", manager.desiccant)
-
-        async def read_camera() -> tuple[bool | None]:
-            # Boxed, since None is a value here: HomeID holds none.
-            return (await manager.camera(),)
-
         camera: tuple[bool | None] | None = None
         if self.has_camera:
-            camera = await self._optional("camera", read_camera)
-        meals_ok = meals is not None
-        if reads != self._meal_reads:
-            # A schedule change was read while this poll ran: its meals are
-            # newer than the ones read above.
-            meals, meals_ok = self._read_back
-        return FeederData(
+            camera = await self._optional("camera", lambda: _read_camera(manager))
+        data = FeederData(
             meals=meals or [],
-            meals_ok=meals_ok,
+            meals_ok=meals is not None,
             history=history or [],
             history_ok=history is not None,
             status_events=status or [],
@@ -232,6 +221,7 @@ class FeederCoordinator(DataUpdateCoordinator[FeederData]):
             time_zone=self.home_zone(manager),
             time_zone_from_home=bool(manager.time_zone),
         )
+        return replace(data, **self._read_back)
 
     def home_zone(self, manager: MealManager) -> str | None:
         """The zone of the home's meal times and days.
@@ -242,27 +232,12 @@ class FeederCoordinator(DataUpdateCoordinator[FeederData]):
         return manager.time_zone or self.hass.config.time_zone
 
     async def refresh_meals(self) -> None:
-        """Read the meals again after a schedule change.
-
-        Never raises: an expired login is left to the next poll, which
-        starts the reauth. After a failed poll nothing is stored, since
-        storing would make the entities of the other parts available again
-        on old data.
-        """
-        try:
-            manager = await self.meal_manager()
-            meals = await manager.list_meals()
-        except FEEDER_ERRORS as err:
-            self._log("schedule", err)
+        """Read the meals again after a schedule change."""
+        meals = await self._read_again("schedule", lambda manager: manager.list_meals())
+        if meals is None:
             self.forget_meals()
-            return
-        except CloudAuthError:
-            # The reauth is left to the next poll; the meals held may
-            # predate the change all the same.
-            self.forget_meals()
-            return
-        self._logged.pop("schedule", None)
-        self._keep_read_back(meals, True)
+        else:
+            self._keep_read_back(meals=meals, meals_ok=True)
 
     def forget_meals(self) -> None:
         """Leave the meals unknown until the next poll.
@@ -270,17 +245,59 @@ class FeederCoordinator(DataUpdateCoordinator[FeederData]):
         For a change whose outcome is not known: the meals held may predate
         it, and an edit built on them could undo it.
         """
-        self._keep_read_back(self.data.meals if self.data else [], False)
+        meals = self.data.meals if self.data else []
+        self._keep_read_back(meals=meals, meals_ok=False)
 
-    def _keep_read_back(self, meals: list[Meal], meals_ok: bool) -> None:
-        # Kept and counted also after a failed poll, for the poll after it,
-        # which may have read the meals before the change.
-        self._meal_reads += 1
-        self._read_back = (meals, meals_ok)
-        if self.data is not None and self.last_update_success:
-            self.async_set_updated_data(
-                replace(self.data, meals=meals, meals_ok=meals_ok)
+    async def refresh_camera(self) -> None:
+        """Read the camera switch again after a change."""
+        camera = await self._read_again("camera", _read_camera)
+        if camera is None:
+            self.forget_camera()
+        else:
+            self._keep_read_back(camera=camera[0], camera_ok=True)
+
+    def forget_camera(self) -> None:
+        """Leave the camera unknown until the next poll."""
+        self._keep_read_back(camera=None, camera_ok=False)
+
+    async def refresh_desiccant(self) -> None:
+        """Read the desiccant dates again after a reset."""
+        self._keep_read_back(
+            desiccant=await self._read_again(
+                "desiccant", lambda manager: manager.desiccant()
             )
+        )
+
+    def forget_desiccant(self) -> None:
+        """Leave the desiccant dates unknown until the next poll."""
+        self._keep_read_back(desiccant=None)
+
+    async def _read_again(
+        self, stage: str, read: Callable[[MealManager], Awaitable[_T]]
+    ) -> _T | None:
+        """Read one part after a change to it, None when that fails.
+
+        Never raises: an expired login is left to the next poll, which
+        starts the reauth.
+        """
+        try:
+            result = await read(await self.meal_manager())
+        except FEEDER_ERRORS as err:
+            self._log(stage, err)
+            return None
+        except CloudAuthError:
+            return None
+        self._logged.pop(stage, None)
+        return result
+
+    def _keep_read_back(self, **fields: Any) -> None:
+        # Kept also after a failed poll, for the poll after it, which may
+        # have read the part before the change. Not stored then, since that
+        # would make the entities of the other parts available again on old
+        # data.
+        self._read_back.update(fields)
+        if self.data is not None and self.last_update_success:
+            self.async_set_updated_data(replace(self.data, **fields))
 
     async def _optional(
         self, stage: str, call: Callable[[], Awaitable[_T]]
@@ -324,20 +341,25 @@ class FeederCoordinator(DataUpdateCoordinator[FeederData]):
             self._logged[stage] = reason
 
 
+async def _read_camera(manager: MealManager) -> tuple[bool | None]:
+    # Boxed, since None is a value here: HomeID holds none.
+    return (await manager.camera(),)
+
+
 async def apply_change(
     coordinator: FeederCoordinator,
     change: Callable[[MealManager], Awaitable[None]],
     refresh: Callable[[], Awaitable[None]],
     unconfirmed: str,
+    cancelled: Callable[[], None],
     conflict: str | None = None,
-    cancelled: Callable[[], None] | None = None,
 ) -> None:
     """Send one change, then read again whatever happened.
 
     A write that was not confirmed may still have been applied, so the
-    read follows it too. ``conflict`` is the message for a 409, and
-    ``cancelled`` runs when the action is cancelled before it ends. Changes
-    go one at a time, so each starts from what the one before it read back.
+    read follows it too. ``cancelled`` runs when the action is cancelled
+    before it ends, and ``conflict`` is the message for a 409. Changes go
+    one at a time, so each starts from what the one before it read back.
     """
     async with coordinator.changes:
         try:
@@ -351,8 +373,7 @@ async def apply_change(
         except asyncio.CancelledError:
             # Cancelled by a script stop or a restarted automation: the write
             # may have been applied and its read back is missing.
-            if cancelled is not None:
-                cancelled()
+            cancelled()
             raise
 
 

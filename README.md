@@ -569,7 +569,8 @@ What you get:
 - **Camera**: the app's camera switch, which turns the feeder's camera on
   or off. Off when HomeID holds no value for it, as in the app, and
   unavailable when HomeID lists no camera setting for the feeder, when the
-  app shows no switch either.
+  app shows no switch either. A change is followed by a read of the camera
+  state; when that fails the switch is unavailable until the next poll.
 - **Feed now** and **Feed portions**: pressing the button dispenses the set
   number of portions (1 to 20, as in the app; default 1, kept across
   restarts). Changing the number sends nothing. Like the app, the integration

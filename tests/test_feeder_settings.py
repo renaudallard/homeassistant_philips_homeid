@@ -1,5 +1,6 @@
 """Feeder settings on the pet REST backend: camera switch and desiccant reset."""
 
+import asyncio
 import json
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -7,6 +8,7 @@ from types import MethodType
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from custom_components.philips_homeid import feeder_settings
@@ -22,7 +24,11 @@ from custom_components.philips_homeid.const import (
 )
 from custom_components.philips_homeid.feeder import FeederCoordinator, FeederData
 from custom_components.philips_homeid.feeder_api import FeederError, FeederHTTPError
-from custom_components.philips_homeid.feeder_meals import MealManager, MealsError
+from custom_components.philips_homeid.feeder_meals import (
+    DesiccantTimer,
+    MealManager,
+    MealsError,
+)
 from custom_components.philips_homeid.feeder_settings import (
     FeederCameraSwitch,
     FeederDesiccantButton,
@@ -31,6 +37,9 @@ from custom_components.philips_homeid.feeder_settings import (
 )
 
 ROOT = "/api/homes/home-1"
+# 23:30 UTC on 20 November is already 21 November in Tokyo.
+INSTANT = datetime(2026, 11, 20, 23, 30, tzinfo=UTC)
+CLOCK = "custom_components.philips_homeid.feeder_meals._utcnow"
 
 
 def camera_row(device="philips-1", value=True, **changes):
@@ -233,7 +242,7 @@ def poll_coordinator(m, has_camera=True):
     coord.hass = MagicMock()
     coord.hass.config.time_zone = "Europe/Brussels"
     coord._logged = {}
-    coord._meal_reads = 0
+    coord._read_back = {}
     coord.has_camera = has_camera
     coord.meal_manager = AsyncMock(return_value=m)
     return coord
@@ -291,6 +300,168 @@ def test_camera_models_follow_the_apps_list(model, camera):
     assert coord.has_camera is camera
 
 
+# --- read back of a change ---------------------------------------------------
+
+
+class Backend:
+    """The pet backend's camera and desiccant state for one feeder."""
+
+    time_zone = "Europe/Brussels"
+
+    def __init__(self):
+        self.on = True
+        self.replaced = date(2026, 11, 1)
+        self.fails = None
+
+    async def list_meals(self):
+        return []
+
+    async def history(self, start, end):
+        return []
+
+    async def status_events(self, start, end):
+        return []
+
+    async def camera(self):
+        if self.fails:
+            raise self.fails
+        return self.on
+
+    async def set_camera(self, enabled):
+        self.on = enabled
+
+    async def desiccant(self):
+        if self.fails:
+            raise self.fails
+        return DesiccantTimer(date(2026, 12, 1), self.replaced)
+
+    async def reset_desiccant(self, day):
+        self.replaced = day
+
+
+async def real_coordinator(tmp_path, backend):
+    """A coordinator with Home Assistant's own refresh handling, polled once."""
+    hass = HomeAssistant(str(tmp_path))
+    hass.config.time_zone = backend.time_zone
+    entry = MagicMock(entry_id="entry", title="Cat", pref_disable_polling=False)
+    entry.data = {
+        CONF_CPP_ID: "aa:bb",
+        CONF_DEVICE_ID: "tuya-1",
+        CONF_MODEL: "PAW5320",
+    }
+    with (
+        patch("custom_components.philips_homeid.feeder.async_get_clientsession"),
+        patch("custom_components.philips_homeid.feeder_feed.async_get_clientsession"),
+    ):
+        coord = FeederCoordinator(hass, entry)
+    coord.meal_manager = AsyncMock(return_value=backend)
+    await coord.async_refresh()
+    assert coord.last_update_success
+    return coord
+
+
+@pytest.mark.asyncio
+async def test_every_camera_change_shows_at_once_what_homeid_holds(tmp_path):
+    coord = await real_coordinator(tmp_path, Backend())
+    switch = FeederCameraSwitch(coord)
+    # Home Assistant holds back a refresh asked for soon after another one.
+    await coord.async_request_refresh()
+    for enabled in (False, True, False):
+        await switch._set(enabled)
+        assert switch.available and switch.is_on is enabled
+        await coord.refresh_meals()  # another change does not undo it
+        assert switch.is_on is enabled
+    await coord.async_shutdown()
+
+
+@pytest.mark.asyncio
+async def test_a_desiccant_reset_shows_at_once(tmp_path):
+    coord = await real_coordinator(tmp_path, Backend())
+    await coord.async_request_refresh()
+    with patch(CLOCK, return_value=INSTANT):
+        await FeederDesiccantButton(coord).async_press()
+    assert coord.data.desiccant.applied_at == date(2026, 11, 21)
+    await coord.async_shutdown()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error", [FeederHTTPError(503), CloudConnectionError("x"), CloudAuthError("x")]
+)
+async def test_a_failed_read_back_leaves_the_part_unknown(tmp_path, error):
+    backend = Backend()
+    coord = await real_coordinator(tmp_path, backend)
+    backend.fails = error
+    switch = FeederCameraSwitch(coord)
+    await switch.async_turn_off()  # never raises: the poll starts the reauth
+    assert not switch.available
+    await FeederDesiccantButton(coord).async_press()
+    assert coord.data.desiccant is None
+    assert coord.data.meals_ok and coord.last_update_success
+    await coord.async_shutdown()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fails", [None, FeederHTTPError(503)])
+async def test_a_poll_never_puts_back_a_state_older_than_a_change(tmp_path, fails):
+    backend = Backend()
+    coord = await real_coordinator(tmp_path, backend)
+    camera, step = backend.camera, asyncio.Event()
+
+    async def slow_camera():
+        on = await camera()
+        backend.camera = camera
+        reading.set()
+        await step.wait()
+        return on
+
+    reading = asyncio.Event()
+    backend.camera = slow_camera
+    poll = asyncio.ensure_future(coord.async_refresh())
+    await reading.wait()
+    # The poll has read the camera on and the old day by now.
+    backend.fails = fails
+    with patch(CLOCK, return_value=INSTANT):
+        await FeederCameraSwitch(coord).async_turn_off()
+        await FeederDesiccantButton(coord).async_press()
+    step.set()
+    await poll
+    if fails:
+        assert not coord.data.camera_ok and coord.data.desiccant is None
+    else:
+        assert coord.data.camera_ok and coord.data.camera is False
+        assert coord.data.desiccant.applied_at == date(2026, 11, 21)
+    # The next poll reads both itself.
+    backend.fails = None
+    backend.on = True
+    await coord.async_refresh()
+    assert coord.data.camera_ok and coord.data.camera is True
+    assert coord.data.desiccant.applied_at == date(2026, 11, 21)
+    await coord.async_shutdown()
+
+
+@pytest.mark.asyncio
+async def test_a_cancelled_change_leaves_the_part_unknown(tmp_path):
+    backend = Backend()
+    coord = await real_coordinator(tmp_path, backend)
+
+    async def sent_but_not_answered(*args):
+        await asyncio.Event().wait()
+
+    backend.set_camera = backend.reset_desiccant = sent_but_not_answered
+    switch = FeederCameraSwitch(coord)
+    for action in (switch.async_turn_off, FeederDesiccantButton(coord).async_press):
+        task = asyncio.ensure_future(action())
+        await asyncio.sleep(0.01)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    assert not switch.available
+    assert coord.data.desiccant is None
+    assert not coord.changes.locked()
+    await coord.async_shutdown()
+
+
 # --- entities ----------------------------------------------------------------
 
 
@@ -310,7 +481,8 @@ def entity_coordinator(data, change=None):
     m.reset_desiccant = AsyncMock(side_effect=change)
     m.time_zone = None
     coord.meal_manager = AsyncMock(return_value=m)
-    coord.async_request_refresh = AsyncMock()
+    coord.refresh_camera = AsyncMock()
+    coord.refresh_desiccant = AsyncMock()
     coord.hass.config.time_zone = "Europe/Brussels"
     coord.home_zone = MethodType(FeederCoordinator.home_zone, coord)
     return coord, m
@@ -340,7 +512,7 @@ async def test_camera_switch_writes_then_reads_again(method, enabled):
     coord, m = entity_coordinator(FeederData(camera=not enabled, camera_ok=True))
     await getattr(FeederCameraSwitch(coord), f"async_turn_{method}")()
     m.set_camera.assert_awaited_once_with(enabled)
-    coord.async_request_refresh.assert_awaited_once()
+    coord.refresh_camera.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -357,7 +529,7 @@ async def test_unconfirmed_camera_change_is_reported_and_read_again(error):
     coord, _ = entity_coordinator(FeederData(camera=True, camera_ok=True), error)
     with pytest.raises(HomeAssistantError, match="did not confirm the camera"):
         await FeederCameraSwitch(coord).async_turn_off()
-    coord.async_request_refresh.assert_awaited_once()
+    coord.refresh_camera.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -365,7 +537,7 @@ async def test_camera_change_with_an_expired_login_is_not_read_again():
     coord, _ = entity_coordinator(None, CloudAuthError("x"))
     with pytest.raises(HomeAssistantError, match="login expired"):
         await FeederCameraSwitch(coord).async_turn_on()
-    coord.async_request_refresh.assert_not_called()
+    coord.refresh_camera.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -375,12 +547,7 @@ async def test_unresolved_feeder_sends_nothing():
     with pytest.raises(HomeAssistantError, match="cloud unavailable"):
         await FeederDesiccantButton(coord).async_press()
     m.reset_desiccant.assert_not_called()
-    coord.async_request_refresh.assert_not_called()
-
-
-# 23:30 UTC on 20 November is already 21 November in Tokyo.
-INSTANT = datetime(2026, 11, 20, 23, 30, tzinfo=UTC)
-CLOCK = "custom_components.philips_homeid.feeder_meals._utcnow"
+    coord.refresh_desiccant.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -399,7 +566,7 @@ async def test_desiccant_reset_sends_today_in_the_homes_zone(zone, day):
     with patch(CLOCK, return_value=INSTANT):
         await FeederDesiccantButton(coord).async_press()
     m.reset_desiccant.assert_awaited_once_with(day)
-    coord.async_request_refresh.assert_awaited_once()
+    coord.refresh_desiccant.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -417,7 +584,7 @@ async def test_a_zone_that_is_not_an_iana_name_sends_nothing(zone):
     ):
         await FeederDesiccantButton(coord).async_press()
     m.reset_desiccant.assert_not_called()
-    coord.async_request_refresh.assert_not_called()
+    coord.refresh_desiccant.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -435,7 +602,7 @@ async def test_unconfirmed_desiccant_reset_is_reported_and_read_again():
     coord, _ = entity_coordinator(data, FeederHTTPError(404))
     with pytest.raises(HomeAssistantError, match="did not confirm the desiccant"):
         await FeederDesiccantButton(coord).async_press()
-    coord.async_request_refresh.assert_awaited_once()
+    coord.refresh_desiccant.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -443,7 +610,7 @@ async def test_a_refused_value_is_a_validation_error():
     coord, _ = entity_coordinator(FeederData(), MealsError("Enabled must be a boolean"))
     with pytest.raises(ServiceValidationError):
         await FeederCameraSwitch(coord).async_turn_on()
-    coord.async_request_refresh.assert_not_called()
+    coord.refresh_camera.assert_not_called()
 
 
 @pytest.mark.asyncio

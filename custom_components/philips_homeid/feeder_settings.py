@@ -24,7 +24,7 @@
 # POSSIBILITY OF SUCH DAMAGE.
 """Feeder settings kept by the pet REST backend: the camera and the desiccant.
 
-Each change is the app's own request, and the feeder is read again
+Each change is the app's own request, and what it changed is read again
 afterwards, also when the change was not confirmed.
 """
 
@@ -72,8 +72,9 @@ class FeederCameraSwitch(FeederEntity, SwitchEntity):
         await apply_change(
             self.coordinator,
             lambda manager: manager.set_camera(enabled),
-            self.coordinator.async_request_refresh,
+            self.coordinator.refresh_camera,
             "HomeID did not confirm the camera change",
+            self.coordinator.forget_camera,
         )
 
     async def async_turn_on(self, **kwargs: Any) -> None:
@@ -104,8 +105,9 @@ class FeederDesiccantButton(FeederEntity, ButtonEntity):
             lambda manager: manager.reset_desiccant(
                 today_in(coordinator.home_zone(manager))
             ),
-            coordinator.async_request_refresh,
+            coordinator.refresh_desiccant,
             "HomeID did not confirm the desiccant reset",
+            coordinator.forget_desiccant,
         )
 
 

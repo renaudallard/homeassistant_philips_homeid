@@ -127,9 +127,9 @@ async def _change(
         change,
         coordinator.refresh_meals,
         "HomeID did not confirm the meal change",
+        coordinator.forget_meals,
         # The app's MealTimeConflictException.
         conflict="Another meal is already planned at that time",
-        cancelled=coordinator.forget_meals,
     )
 
 
